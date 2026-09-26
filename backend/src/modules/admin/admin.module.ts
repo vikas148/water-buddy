@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AdminUsersController } from './controllers/users.controller';
 import { AdminFlagsController } from './controllers/flags.controller';
-import { AuditService } from './audit.service';
 
 /**
  * Admin-only API (/admin/*), consumed by the Next.js panel.
@@ -11,6 +10,5 @@ import { AuditService } from './audit.service';
  */
 @Module({
   controllers: [AdminUsersController, AdminFlagsController],
-  providers: [AuditService],
 })
 export class AdminModule {}

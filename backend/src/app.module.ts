@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { DatabaseModule } from './infra/database/database.module';
 import { FirebaseModule } from './infra/firebase/token-verifier';
+import { StorageModule } from './infra/storage/object-storage';
+import { AuditModule } from './common/audit/audit.service';
+import { ArtModule } from './modules/art/art.module';
 import { RedisModule } from './infra/redis/redis.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
@@ -21,6 +24,9 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     ConfigModule.forRoot({ isGlobal: true }),
     DatabaseModule,
     FirebaseModule,
+    StorageModule,
+    AuditModule,
+    ArtModule,
     RedisModule,
     AuthModule,
     UsersModule,

@@ -4,6 +4,8 @@ import { getAuth } from 'firebase-admin/auth';
 
 export interface VerifiedToken {
   uid: string;
+  email?: string;
+  emailVerified?: boolean;
 }
 
 /** Abstract so tests can swap in a fake without talking to Google. */
@@ -22,7 +24,7 @@ export class FirebaseTokenVerifier extends TokenVerifier {
 
   async verify(idToken: string): Promise<VerifiedToken> {
     const decoded = await getAuth(this.app).verifyIdToken(idToken);
-    return { uid: decoded.uid };
+    return { uid: decoded.uid, email: decoded.email, emailVerified: decoded.email_verified };
   }
 }
 
