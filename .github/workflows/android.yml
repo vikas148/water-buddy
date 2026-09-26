@@ -11,6 +11,9 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-      # Requires the Gradle wrapper: generate it once with `gradle wrapper` (or Android Studio) and commit it.
+      # google-services.json is gitignored; store its contents in the GOOGLE_SERVICES_JSON repo secret.
+      - name: Write google-services.json
+        env: { GOOGLE_SERVICES_JSON: "${{ secrets.GOOGLE_SERVICES_JSON }}" }
+        run: echo "$GOOGLE_SERVICES_JSON" > app/google-services.json
       - run: ./gradlew test assembleDebug
       # TODO: Gradle Play Publisher to the internal test track on main
