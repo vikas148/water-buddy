@@ -35,9 +35,21 @@ private val Blush = Color(0xFFF4A3A3)
  * Placeholder for the Rive pet: Momo the otter, drawn in code. Breathes, blinks and changes
  * expression with [mood]. Swap the body for a RiveAnimationView once the .riv files exist;
  * the signature stays the same so callers don't change.
+ *
+ * [animated] = false draws a still pose with no running animation, for surfaces that stay
+ * on screen for hours (the edge overlay) where a constant 60 fps loop would cost battery.
  */
 @Composable
-fun PetView(mood: Mood, modifier: Modifier = Modifier, size: Dp = 140.dp) {
+fun PetView(mood: Mood, modifier: Modifier = Modifier, size: Dp = 140.dp, animated: Boolean = true) {
+    if (animated) {
+        AnimatedPet(mood, modifier, size)
+    } else {
+        Canvas(modifier.size(size)) { drawOtter(mood, blink = 1f) }
+    }
+}
+
+@Composable
+private fun AnimatedPet(mood: Mood, modifier: Modifier, size: Dp) {
     val motion = rememberInfiniteTransition(label = "pet")
     val breathe by motion.animateFloat(
         initialValue = 0f,

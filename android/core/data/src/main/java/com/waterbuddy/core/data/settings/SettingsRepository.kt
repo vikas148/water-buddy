@@ -45,6 +45,10 @@ class SettingsRepository @Inject constructor(
         store.edit { it[SNOOZES] = count }
     }
 
+    suspend fun setOverlayMode(mode: OverlayMode) {
+        store.edit { it[OVERLAY] = mode.name }
+    }
+
     /** The time zone last reported to the server, so it's only re-sent when it changes. */
     val registeredTimeZone: Flow<String?> = store.data.map { it[REGISTERED_TZ] }
 

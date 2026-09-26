@@ -27,6 +27,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.runtime.Composable
@@ -57,6 +58,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun TodayScreen(
     banner: @Composable () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
     val status by viewModel.status.collectAsStateWithLifecycle()
@@ -77,7 +79,7 @@ fun TodayScreen(
         }
     }
     Box(Modifier.fillMaxSize()) {
-        TodayContent(current, banner, onAdd = viewModel::add, onRemove = onRemove)
+        TodayContent(current, banner, onAdd = viewModel::add, onRemove = onRemove, onOpenSettings = onOpenSettings)
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding())
     }
 }
@@ -88,6 +90,7 @@ private fun TodayContent(
     banner: @Composable () -> Unit,
     onAdd: (Int) -> Unit,
     onRemove: (DrinkLog) -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     // Keep the same line until the mood changes, instead of reshuffling every minute.
     val message = remember(status.mood) { MessagePacks.pick(status.mood) }
@@ -99,7 +102,15 @@ private fun TodayContent(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Text(greeting(status.timeOfDay), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    greeting(status.timeOfDay),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                TextButton(onClick = onOpenSettings) { Text("Settings") }
+            }
         }
         item { banner() }
         item {

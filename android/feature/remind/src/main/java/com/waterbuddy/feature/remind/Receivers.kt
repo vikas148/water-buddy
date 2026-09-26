@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.waterbuddy.core.data.domain.LogDrink
 import com.waterbuddy.core.data.domain.ObserveTodayStatus
+import com.waterbuddy.core.data.domain.PeekController
 import com.waterbuddy.core.data.settings.SettingsRepository
 import com.waterbuddy.core.model.LogSource
 import dagger.hilt.android.AndroidEntryPoint
@@ -36,12 +37,14 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
     @Inject lateinit var settings: SettingsRepository
     @Inject lateinit var notifier: ReminderNotifier
     @Inject lateinit var scheduler: ReminderScheduler
+    @Inject lateinit var peek: PeekController
     @Inject lateinit var clock: Clock
 
     override fun onReceive(context: Context, intent: Intent) = launchAsync {
         val status = todayStatus.now() ?: return@launchAsync
         if (status.window.isAwake(LocalDateTime.now(clock)) && status.percent < 100) {
             notifier.show(status, settings.snoozeCount.first())
+            peek.onReminderDue()
         }
         scheduler.reschedule()
     }
@@ -54,9 +57,11 @@ class NotificationActionReceiver : BroadcastReceiver() {
     @Inject lateinit var settings: SettingsRepository
     @Inject lateinit var notifier: ReminderNotifier
     @Inject lateinit var scheduler: ReminderScheduler
+    @Inject lateinit var peek: PeekController
 
     override fun onReceive(context: Context, intent: Intent) = launchAsync {
         notifier.dismiss()
+        peek.onReminderHandled()
         when (intent.action) {
             ACTION_DONE -> {
                 val glass = settings.current()?.glassMl ?: return@launchAsync
@@ -77,12 +82,17 @@ class NotificationActionReceiver : BroadcastReceiver() {
     }
 }
 
-/** Alarms are cleared on reboot, app update and clock changes; put the next one back. */
+/**
+ * Alarms are cleared on reboot, app update and clock changes; put the next one back.
+ * Reboots and updates also stop the peeking pet, so bring it back if it's set to always show.
+ */
 @AndroidEntryPoint
 class RescheduleReceiver : BroadcastReceiver() {
     @Inject lateinit var scheduler: ReminderScheduler
+    @Inject lateinit var peek: PeekController
 
     override fun onReceive(context: Context, intent: Intent) = launchAsync {
         scheduler.reschedule()
+        peek.refresh()
     }
 }

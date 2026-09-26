@@ -2,6 +2,7 @@ package com.waterbuddy
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.waterbuddy.core.data.domain.PeekController
 import com.waterbuddy.core.data.domain.ReminderRescheduler
 import com.waterbuddy.core.data.settings.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -14,6 +15,7 @@ import kotlinx.coroutines.launch
 class MainViewModel @Inject constructor(
     settings: SettingsRepository,
     rescheduler: ReminderRescheduler,
+    peek: PeekController,
 ) : ViewModel() {
 
     /** Null while loading; then the route to open first. */
@@ -26,6 +28,8 @@ class MainViewModel @Inject constructor(
             _start.value = if (onboarded) Routes.TODAY else Routes.ONBOARDING
             // Opening the app is a good moment to make sure the next reminder is scheduled.
             if (onboarded) rescheduler.reschedule()
+            // The app is in the foreground here, so it's allowed to (re)start the peeking pet.
+            peek.refresh()
         }
     }
 }
@@ -33,4 +37,5 @@ class MainViewModel @Inject constructor(
 object Routes {
     const val ONBOARDING = "onboarding"
     const val TODAY = "today"
+    const val SETTINGS = "settings"
 }

@@ -8,6 +8,7 @@ import com.waterbuddy.Routes
 import com.waterbuddy.feature.today.TodayScreen
 import com.waterbuddy.onboarding.OnboardingScreen
 import com.waterbuddy.onboarding.ReminderHealthBanner
+import com.waterbuddy.settings.SettingsScreen
 
 @Composable
 fun WaterBuddyNavHost(startDestination: String) {
@@ -18,6 +19,9 @@ fun WaterBuddyNavHost(startDestination: String) {
                 nav.navigate(Routes.TODAY) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
             })
         }
-        composable(Routes.TODAY) { TodayScreen(banner = { ReminderHealthBanner() }) }
+        composable(Routes.TODAY) {
+            TodayScreen(banner = { ReminderHealthBanner() }, onOpenSettings = { nav.navigate(Routes.SETTINGS) })
+        }
+        composable(Routes.SETTINGS) { SettingsScreen(onBack = { nav.popBackStack() }) }
     }
 }
