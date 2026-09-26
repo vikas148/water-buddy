@@ -17,7 +17,8 @@ android {
 dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
-    implementation(project(":core:model"))
+    api(project(":core:model"))
+    api(project(":core:mood"))
     implementation(project(":core:network"))
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
@@ -26,5 +27,6 @@ dependencies {
     implementation(libs.work.runtime)
     implementation(libs.hilt.work)
     ksp(libs.hilt.work.compiler)
+    api(libs.kotlinx.coroutines.core)
     testImplementation(libs.junit)
 }

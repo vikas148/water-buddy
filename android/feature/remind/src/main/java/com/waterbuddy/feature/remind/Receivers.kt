@@ -1,0 +1,88 @@
+package com.waterbuddy.feature.remind
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import com.waterbuddy.core.data.domain.LogDrink
+import com.waterbuddy.core.data.domain.ObserveTodayStatus
+import com.waterbuddy.core.data.settings.SettingsRepository
+import com.waterbuddy.core.model.LogSource
+import dagger.hilt.android.AndroidEntryPoint
+import java.time.Clock
+import java.time.LocalDateTime
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/** Runs suspend work from a receiver while keeping the process alive until it finishes. */
+private fun BroadcastReceiver.launchAsync(block: suspend () -> Unit) {
+    val pending = goAsync()
+    CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+        try {
+            block()
+        } finally {
+            pending.finish()
+        }
+    }
+}
+
+/** Fires at reminder time: posts the notification, then schedules the next one. */
+@AndroidEntryPoint
+class ReminderAlarmReceiver : BroadcastReceiver() {
+    @Inject lateinit var todayStatus: ObserveTodayStatus
+    @Inject lateinit var settings: SettingsRepository
+    @Inject lateinit var notifier: ReminderNotifier
+    @Inject lateinit var scheduler: ReminderScheduler
+    @Inject lateinit var clock: Clock
+
+    override fun onReceive(context: Context, intent: Intent) = launchAsync {
+        val status = todayStatus.now() ?: return@launchAsync
+        if (status.window.isAwake(LocalDateTime.now(clock)) && status.percent < 100) {
+            notifier.show(status, settings.snoozeCount.first())
+        }
+        scheduler.reschedule()
+    }
+}
+
+/** Done / Snooze / Skip from the notification, handled without opening the app. */
+@AndroidEntryPoint
+class NotificationActionReceiver : BroadcastReceiver() {
+    @Inject lateinit var logDrink: LogDrink
+    @Inject lateinit var settings: SettingsRepository
+    @Inject lateinit var notifier: ReminderNotifier
+    @Inject lateinit var scheduler: ReminderScheduler
+
+    override fun onReceive(context: Context, intent: Intent) = launchAsync {
+        notifier.dismiss()
+        when (intent.action) {
+            ACTION_DONE -> {
+                val glass = settings.current()?.glassMl ?: return@launchAsync
+                logDrink(glass, LogSource.NOTIFICATION) // also resets snoozes and reschedules
+            }
+            ACTION_SNOOZE -> {
+                settings.setSnoozeCount(settings.snoozeCount.first() + 1)
+                scheduler.snooze()
+            }
+            ACTION_SKIP -> scheduler.reschedule()
+        }
+    }
+
+    companion object {
+        const val ACTION_DONE = "com.waterbuddy.remind.DONE"
+        const val ACTION_SNOOZE = "com.waterbuddy.remind.SNOOZE"
+        const val ACTION_SKIP = "com.waterbuddy.remind.SKIP"
+    }
+}
+
+/** Alarms are cleared on reboot, app update and clock changes; put the next one back. */
+@AndroidEntryPoint
+class RescheduleReceiver : BroadcastReceiver() {
+    @Inject lateinit var scheduler: ReminderScheduler
+
+    override fun onReceive(context: Context, intent: Intent) = launchAsync {
+        scheduler.reschedule()
+    }
+}

@@ -1,0 +1,74 @@
+package com.waterbuddy.feature.remind
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.waterbuddy.core.data.domain.TodayStatus
+import com.waterbuddy.core.mood.MessagePacks
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class ReminderNotifier @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
+    private val manager = NotificationManagerCompat.from(context)
+
+    fun ensureChannel() {
+        val channel = NotificationChannel(CHANNEL_ID, "Water reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Your pet reminding you to drink water"
+        }
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    /** Posts the reminder with Done / Snooze / Skip actions that work without opening the app. */
+    fun show(status: TodayStatus, snoozes: Int) {
+        if (!manager.areNotificationsEnabled()) return
+        ensureChannel()
+        val glass = status.settings.glassMl
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_drop)
+            .setContentTitle(MessagePacks.title(status.mood, PET_NAME))
+            .setContentText(MessagePacks.pick(status.mood, snoozes))
+            .setSubText("${status.totalMl} / ${status.goalMl} ml")
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent())
+            .addAction(0, "Done ($glass ml)", actionIntent(NotificationActionReceiver.ACTION_DONE))
+            .addAction(0, "Snooze", actionIntent(NotificationActionReceiver.ACTION_SNOOZE))
+            .addAction(0, "Skip", actionIntent(NotificationActionReceiver.ACTION_SKIP))
+            .build()
+        try {
+            manager.notify(NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // POST_NOTIFICATIONS revoked between the check and the post.
+        }
+    }
+
+    fun dismiss() = manager.cancel(NOTIFICATION_ID)
+
+    private fun actionIntent(action: String): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        action.hashCode(),
+        Intent(context, NotificationActionReceiver::class.java).setAction(action),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun openAppIntent(): PendingIntent? =
+        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+            PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE)
+        }
+
+    companion object {
+        const val CHANNEL_ID = "reminders"
+        private const val NOTIFICATION_ID = 1
+        // TODO: use the active pet's name once the collection exists.
+        const val PET_NAME = "Momo"
+    }
+}

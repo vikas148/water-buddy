@@ -1,6 +1,52 @@
 package com.waterbuddy.core.data.repository
 
-/** Writes go to Room instantly; SyncWorker pushes them to the API later. Works fully offline. */
-interface DrinkRepository {
-    suspend fun logDrink(amountMl: Int, source: String)
+import com.waterbuddy.core.data.db.DrinkLogDao
+import com.waterbuddy.core.data.db.DrinkLogEntity
+import com.waterbuddy.core.model.DrinkLog
+import com.waterbuddy.core.model.LogSource
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDateTime
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+/** Writes go to Room instantly; a sync worker will push unsynced rows to the API later. */
+@Singleton
+class DrinkRepository @Inject constructor(
+    private val dao: DrinkLogDao,
+    private val clock: Clock,
+) {
+    suspend fun add(amountMl: Int, source: LogSource): DrinkLog {
+        val log = DrinkLog(UUID.randomUUID().toString(), amountMl, clock.instant(), source)
+        dao.upsert(
+            DrinkLogEntity(log.id, log.amountMl, log.loggedAt.toEpochMilli(), log.source.name),
+        )
+        return log
+    }
+
+    suspend fun delete(id: String) = dao.delete(id)
+
+    /** Puts a removed log back exactly as it was (same id and time). */
+    suspend fun restore(log: DrinkLog) = dao.upsert(
+        DrinkLogEntity(log.id, log.amountMl, log.loggedAt.toEpochMilli(), log.source.name),
+    )
+
+    fun observeBetween(from: LocalDateTime, to: LocalDateTime): Flow<List<DrinkLog>> =
+        dao.observeBetween(from.toEpochMs(), to.toEpochMs()).map { rows -> rows.map { it.toModel() } }
+
+    suspend fun totalBetween(from: LocalDateTime, to: LocalDateTime): Int =
+        dao.totalBetween(from.toEpochMs(), to.toEpochMs())
+
+    private fun LocalDateTime.toEpochMs() = atZone(clock.zone).toInstant().toEpochMilli()
+
+    private fun DrinkLogEntity.toModel() = DrinkLog(
+        id = id,
+        amountMl = amountMl,
+        loggedAt = Instant.ofEpochMilli(loggedAtEpochMs),
+        source = runCatching { LogSource.valueOf(source) }.getOrDefault(LogSource.APP),
+        synced = synced,
+    )
 }

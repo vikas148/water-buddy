@@ -20,6 +20,6 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:data"))
     implementation(project(":core:mood"))
-    implementation(libs.work.runtime)
+    implementation(libs.androidx.core.ktx)
     testImplementation(libs.junit)
 }
