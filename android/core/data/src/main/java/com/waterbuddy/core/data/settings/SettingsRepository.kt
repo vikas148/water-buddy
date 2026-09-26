@@ -45,6 +45,13 @@ class SettingsRepository @Inject constructor(
         store.edit { it[SNOOZES] = count }
     }
 
+    /** The time zone last reported to the server, so it's only re-sent when it changes. */
+    val registeredTimeZone: Flow<String?> = store.data.map { it[REGISTERED_TZ] }
+
+    suspend fun setRegisteredTimeZone(tz: String) {
+        store.edit { it[REGISTERED_TZ] = tz }
+    }
+
     private fun Preferences.toSettings(): UserSettings? {
         val wake = this[WAKE] ?: return null
         val sleep = this[SLEEP] ?: return null
@@ -73,5 +80,6 @@ class SettingsRepository @Inject constructor(
         val GOAL_OVERRIDE = intPreferencesKey("goal_ml_override")
         val OVERLAY = stringPreferencesKey("overlay_mode")
         val SNOOZES = intPreferencesKey("snooze_count")
+        val REGISTERED_TZ = stringPreferencesKey("registered_tz")
     }
 }

@@ -23,9 +23,27 @@ The server only handles sync, social, payments and config.
 
 ```bash
 docker compose up -d          # Postgres + Redis
-cd backend && npm install && npm run migrate && npm run start:dev
+cd backend && cp .env.example .env && npm install && npm run migrate && npm run start:dev
 cd admin && npm install && npm run dev
-# Android: open android/ in Android Studio
+# Android: open android/ in Android Studio. Debug builds talk to the backend at
+# http://10.0.2.2:8080 (your PC as seen from the emulator).
+```
+
+Firebase Authentication must have the **Anonymous** sign-in provider enabled, or the app can't sync.
+
+## Tests
+
+```bash
+cd android && ./gradlew test                     # mood/reminder logic, sync logic
+cd backend && npm run test:e2e                   # API against a real Postgres
+```
+
+`test:e2e` needs a separate database (it truncates tables):
+
+```bash
+docker compose exec postgres psql -U waterbuddy -c "CREATE DATABASE waterbuddy_test"
+DATABASE_URL=postgres://waterbuddy:waterbuddy@localhost:5432/waterbuddy_test npm run migrate
+DATABASE_URL=postgres://waterbuddy:waterbuddy@localhost:5432/waterbuddy_test npm run test:e2e
 ```
 
 ## Roadmap phases

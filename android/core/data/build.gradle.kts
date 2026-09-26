@@ -20,6 +20,7 @@ dependencies {
     api(project(":core:model"))
     api(project(":core:mood"))
     implementation(project(":core:network"))
+    implementation(libs.retrofit)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
@@ -29,4 +30,5 @@ dependencies {
     ksp(libs.hilt.work.compiler)
     api(libs.kotlinx.coroutines.core)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.serialization.json)
 }

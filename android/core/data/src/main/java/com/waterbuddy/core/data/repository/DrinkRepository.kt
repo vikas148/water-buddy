@@ -27,7 +27,8 @@ class DrinkRepository @Inject constructor(
         return log
     }
 
-    suspend fun delete(id: String) = dao.delete(id)
+    /** Hidden from totals right away; the row goes once the server knows about the removal. */
+    suspend fun delete(id: String) = dao.markDeleted(id)
 
     /** Puts a removed log back exactly as it was (same id and time). */
     suspend fun restore(log: DrinkLog) = dao.upsert(
