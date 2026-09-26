@@ -8,8 +8,10 @@ import androidx.activity.viewModels
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.waterbuddy.core.designsystem.ThemeMode
+import com.waterbuddy.core.designsystem.WaterBuddyTheme
+import com.waterbuddy.core.model.Appearance
 import com.waterbuddy.navigation.WaterBuddyNavHost
-import com.waterbuddy.ui.WaterBuddyTheme
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -20,7 +22,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            WaterBuddyTheme {
+            val appearance by viewModel.appearance.collectAsStateWithLifecycle()
+            val mode = when (appearance) {
+                Appearance.SYSTEM -> ThemeMode.SYSTEM
+                Appearance.LIGHT -> ThemeMode.LIGHT
+                Appearance.DARK -> ThemeMode.DARK
+            }
+            WaterBuddyTheme(mode) {
                 Surface {
                     val start by viewModel.start.collectAsStateWithLifecycle()
                     start?.let { WaterBuddyNavHost(startDestination = it) }

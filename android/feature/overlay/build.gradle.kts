@@ -17,6 +17,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:designsystem"))
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(platform(libs.compose.bom))
@@ -24,6 +25,7 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.service)
+    implementation(libs.androidx.lifecycle.process)
     implementation(project(":core:model"))
     implementation(project(":core:data"))
     implementation(project(":core:mood"))

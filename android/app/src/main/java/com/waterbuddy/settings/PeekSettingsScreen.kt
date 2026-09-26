@@ -45,7 +45,7 @@ import com.waterbuddy.feature.pet.PetView
 import com.waterbuddy.onboarding.ReminderHealthBanner
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+fun PeekSettingsScreen(onBack: () -> Unit, viewModel: PeekSettingsViewModel = hiltViewModel()) {
     val mode by viewModel.overlayMode.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var canDrawOverlays by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
@@ -62,11 +62,10 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("Back") }
-            Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Text("Peeking pet", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         }
         ReminderHealthBanner()
 
-        Text("Peeking pet", style = MaterialTheme.typography.titleMedium)
         PeekPreview()
         Text(
             "Olli can peek from the edge of your screen while you use other apps. " +

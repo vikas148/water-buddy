@@ -9,6 +9,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.waterbuddy.core.data.domain.TodayStatus
 import com.waterbuddy.core.mood.MessagePacks
+import com.waterbuddy.feature.pet.petBitmap
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -31,17 +32,20 @@ class ReminderNotifier @Inject constructor(
         if (!manager.areNotificationsEnabled()) return
         ensureChannel()
         val glass = status.settings.glassMl
+        val message = MessagePacks.pick(status.mood, snoozes)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_drop)
-            .setContentTitle(MessagePacks.title(status.mood, PET_NAME))
-            .setContentText(MessagePacks.pick(status.mood, snoozes))
+            .setLargeIcon(petBitmap(status.mood, AVATAR_PX))
+            .setContentTitle("Time for a glass of water!")
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setSubText("${status.totalMl} / ${status.goalMl} ml")
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openAppIntent())
-            .addAction(0, "Done ($glass ml)", actionIntent(NotificationActionReceiver.ACTION_DONE))
-            .addAction(0, "Snooze", actionIntent(NotificationActionReceiver.ACTION_SNOOZE))
+            .addAction(0, "Done (+$glass ml)", actionIntent(NotificationActionReceiver.ACTION_DONE))
+            .addAction(0, "Snooze (${ReminderScheduler.SNOOZE_MINUTES} min)", actionIntent(NotificationActionReceiver.ACTION_SNOOZE))
             .addAction(0, "Skip", actionIntent(NotificationActionReceiver.ACTION_SKIP))
             .build()
         try {
@@ -68,7 +72,6 @@ class ReminderNotifier @Inject constructor(
     companion object {
         const val CHANNEL_ID = "reminders"
         private const val NOTIFICATION_ID = 1
-        // TODO: use the active pet's name once the collection exists.
-        const val PET_NAME = "Olli"
+        private const val AVATAR_PX = 192
     }
 }

@@ -27,6 +27,7 @@ include(":core:model")    // plain data types (DrinkLog, Mood, Settings...)
 include(":core:mood")     // pure Kotlin mood + reminder-spacing logic (JVM, unit-testable)
 include(":core:data")     // Room DB, DataStore, repositories, sync engine
 include(":core:network")  // Retrofit client, Firebase auth token handling
+include(":core:designsystem") // theme, fonts, shared components, placeholder pond scene
 
 // Features: each can be tested and shipped independently
 include(":feature:today")   // pond screen, log drink, progress ring

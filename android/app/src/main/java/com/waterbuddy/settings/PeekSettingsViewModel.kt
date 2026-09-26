@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 @HiltViewModel
-class SettingsViewModel @Inject constructor(
+class PeekSettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val peek: PeekController,
 ) : ViewModel() {

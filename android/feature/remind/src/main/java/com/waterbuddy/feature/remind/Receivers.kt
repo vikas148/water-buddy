@@ -69,7 +69,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             }
             ACTION_SNOOZE -> {
                 settings.setSnoozeCount(settings.snoozeCount.first() + 1)
-                scheduler.snooze()
+                scheduler.snoozeFor(ReminderScheduler.SNOOZE_MINUTES)
             }
             ACTION_SKIP -> scheduler.reschedule()
         }

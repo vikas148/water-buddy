@@ -122,6 +122,7 @@ private class FakeDao : DrinkLogDao {
 
     override suspend fun upsert(log: DrinkLogEntity) = put(log)
     override fun observeBetween(fromMs: Long, toMs: Long): Flow<List<DrinkLogEntity>> = flowOf(emptyList())
+    override fun observeSince(fromMs: Long): Flow<List<DrinkLogEntity>> = flowOf(emptyList())
     override suspend fun totalBetween(fromMs: Long, toMs: Long) = 0
 
     override suspend fun markDeleted(id: String) {

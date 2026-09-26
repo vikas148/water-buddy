@@ -4,27 +4,51 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.waterbuddy.core.data.domain.LogDrink
 import com.waterbuddy.core.data.domain.ObserveTodayStatus
+import com.waterbuddy.core.data.domain.ReminderRescheduler
 import com.waterbuddy.core.data.domain.TodayStatus
+import com.waterbuddy.core.data.settings.SettingsRepository
 import com.waterbuddy.core.model.DrinkLog
 import com.waterbuddy.core.model.LogSource
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDateTime
 import javax.inject.Inject
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+sealed interface TodayEvent {
+    data class Logged(val log: DrinkLog) : TodayEvent
+    data class ReminderMoved(val at: LocalDateTime?) : TodayEvent
+}
 
 @HiltViewModel
 class TodayViewModel @Inject constructor(
     observeToday: ObserveTodayStatus,
+    settings: SettingsRepository,
     private val logDrink: LogDrink,
+    private val reminders: ReminderRescheduler,
+    private val clock: Clock,
 ) : ViewModel() {
 
     val status: StateFlow<TodayStatus?> = observeToday()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val nextReminder: StateFlow<LocalDateTime?> = settings.nextReminderAt
+        .map { ms -> ms?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), clock.zone) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _events = Channel<TodayEvent>(Channel.BUFFERED)
+    val events: Flow<TodayEvent> = _events.receiveAsFlow()
+
     fun add(amountMl: Int) {
-        viewModelScope.launch { logDrink(amountMl, LogSource.APP) }
+        viewModelScope.launch { _events.send(TodayEvent.Logged(logDrink(amountMl, LogSource.APP))) }
     }
 
     fun remove(log: DrinkLog) {
@@ -33,5 +57,20 @@ class TodayViewModel @Inject constructor(
 
     fun restore(log: DrinkLog) {
         viewModelScope.launch { logDrink.restore(log) }
+    }
+
+    fun snooze() = moveReminder { reminders.snoozeFor(SNOOZE_MINUTES) }
+
+    fun skip() = moveReminder { reminders.skipNext() }
+
+    private fun moveReminder(action: suspend () -> Unit) {
+        viewModelScope.launch {
+            action()
+            _events.send(TodayEvent.ReminderMoved(nextReminder.value))
+        }
+    }
+
+    private companion object {
+        const val SNOOZE_MINUTES = 30L
     }
 }

@@ -43,6 +43,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:designsystem"))
     implementation(project(":core:model"))
     implementation(project(":core:mood"))
     implementation(project(":core:data"))

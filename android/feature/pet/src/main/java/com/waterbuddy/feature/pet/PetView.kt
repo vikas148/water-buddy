@@ -91,7 +91,7 @@ private fun AnimatedPet(mood: Mood, modifier: Modifier, size: Dp) {
     }
 }
 
-private fun DrawScope.drawOtter(mood: Mood, blink: Float) {
+internal fun DrawScope.drawOtter(mood: Mood, blink: Float) {
     val w = size.width
     val h = size.height
     // Ears, body, belly.

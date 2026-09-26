@@ -13,6 +13,12 @@ import javax.inject.Inject
  */
 interface ReminderRescheduler {
     suspend fun reschedule()
+
+    /** Move the next reminder to [minutes] from now. */
+    suspend fun snoozeFor(minutes: Long)
+
+    /** Drop the upcoming reminder and schedule the one after it. */
+    suspend fun skipNext()
 }
 
 /** The one path for changing water logs: save locally, move the next reminder, queue a sync. */

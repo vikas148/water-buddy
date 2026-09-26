@@ -15,8 +15,14 @@ data class DrinkLog(
 enum class LogSource { APP, NOTIFICATION, OVERLAY, WIDGET }
 
 enum class Activity { LOW, MODERATE, HIGH }
-enum class Climate { COOL, TEMPERATE, HOT }
+enum class Climate { COOL, TEMPERATE, HOT, VERY_HOT }
 enum class OverlayMode { ALWAYS_PEEK, REMINDER_ONLY, OFF }
+enum class Appearance { SYSTEM, LIGHT, DARK }
+
+/** Water drunk on one hydration day, against that day's goal. */
+data class DayTotal(val date: java.time.LocalDate, val totalMl: Int, val goalMl: Int) {
+    val met: Boolean get() = goalMl > 0 && totalMl >= goalMl
+}
 
 data class UserSettings(
     val weightKg: Double?,

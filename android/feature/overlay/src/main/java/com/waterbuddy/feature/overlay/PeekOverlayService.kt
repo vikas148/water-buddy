@@ -28,7 +28,10 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistry
@@ -89,6 +92,7 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
     private var lastTotalMl: Int? = null
     private var stateTimer: Job? = null
 
+    private var appInForeground = false
     private var screenOff = false
     private var inCall = false
     private var otherAppFullscreen = false
@@ -105,6 +109,7 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
         }
         addPetWindow()
         addFullscreenProbe()
+        ProcessLifecycleOwner.get().lifecycle.addObserver(appVisibility)
         ContextCompat.registerReceiver(
             this,
             screenReceiver,
@@ -239,7 +244,17 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
         probeView = probe
     }
 
-    private val hiddenBySystem get() = screenOff || inCall || otherAppFullscreen
+    // Olli is already on screen inside the app, so the edge copy steps aside there.
+    private val hiddenBySystem get() = screenOff || inCall || otherAppFullscreen || appInForeground
+
+    private val appVisibility = LifecycleEventObserver { _, event ->
+        when (event) {
+            Lifecycle.Event.ON_START -> appInForeground = true
+            Lifecycle.Event.ON_STOP -> appInForeground = false
+            else -> return@LifecycleEventObserver
+        }
+        layoutWindow()
+    }
 
     /**
      * Applies size, edge and visibility. While hidden, the window is removed entirely rather
@@ -361,6 +376,7 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
         petView?.let { if (petAdded) windowManager.removeView(it) }
         probeView?.let { windowManager.removeView(it) }
         if (petView != null) {
+            ProcessLifecycleOwner.get().lifecycle.removeObserver(appVisibility)
             unregisterReceiver(screenReceiver)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audioManager.removeOnModeChangedListener(callListener)
         }

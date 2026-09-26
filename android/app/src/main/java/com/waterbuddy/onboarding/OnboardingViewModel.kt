@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 data class OnboardingDraft(
     val weightText: String = "",
     val activity: Activity = Activity.MODERATE,
-    val climate: Climate = Climate.HOT,
+    val climate: Climate = Climate.TEMPERATE,
     val wake: LocalTime = LocalTime.of(7, 0),
     val sleep: LocalTime = LocalTime.of(23, 0),
     val glassMl: Int = 250,
@@ -30,6 +30,17 @@ data class OnboardingDraft(
     fun toSettings() = UserSettings(weightKg, activity, climate, wake, sleep, glassMl)
 
     val goalMl: Int get() = GoalCalculator.dailyGoalMl(toSettings())
+
+    companion object {
+        fun from(s: UserSettings) = OnboardingDraft(
+            weightText = s.weightKg?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() } ?: "",
+            activity = s.activity,
+            climate = s.climate,
+            wake = s.wakeTime,
+            sleep = s.sleepTime,
+            glassMl = s.glassMl,
+        )
+    }
 }
 
 @HiltViewModel
@@ -41,18 +52,33 @@ class OnboardingViewModel @Inject constructor(
     private val _draft = MutableStateFlow(OnboardingDraft())
     val draft: StateFlow<OnboardingDraft> = _draft
 
+    init {
+        // Also used by the Settings screens that edit the goal and reminder times.
+        viewModelScope.launch { settings.current()?.let { _draft.value = OnboardingDraft.from(it) } }
+    }
+
     fun edit(change: OnboardingDraft.() -> OnboardingDraft) = _draft.update(change)
 
     fun save() {
-        viewModelScope.launch { settings.save(_draft.value.toSettings()) }
+        viewModelScope.launch { persist() }
     }
 
-    /** Call after permissions are settled so the first alarm uses the best mode available. */
+    /** Saves, moves the next reminder to match, then calls [onDone]. */
     fun finish(onDone: () -> Unit) {
         viewModelScope.launch {
-            settings.save(_draft.value.toSettings())
+            persist()
             rescheduler.reschedule()
             onDone()
+        }
+    }
+
+    /** First run writes everything; later edits keep fields this flow doesn't show (e.g. overlay mode). */
+    private suspend fun persist() {
+        val d = _draft.value
+        if (settings.current() == null) {
+            settings.save(d.toSettings())
+        } else {
+            settings.update { it.copy(weightKg = d.weightKg, activity = d.activity, climate = d.climate, wakeTime = d.wake, sleepTime = d.sleep, glassMl = d.glassMl) }
         }
     }
 }

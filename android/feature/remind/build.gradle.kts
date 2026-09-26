@@ -15,6 +15,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":feature:pet"))
+    implementation(project(":core:designsystem"))
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(project(":core:model"))

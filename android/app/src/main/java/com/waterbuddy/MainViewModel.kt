@@ -5,10 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.waterbuddy.core.data.domain.PeekController
 import com.waterbuddy.core.data.domain.ReminderRescheduler
 import com.waterbuddy.core.data.settings.SettingsRepository
+import com.waterbuddy.core.model.Appearance
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 @HiltViewModel
@@ -22,10 +25,13 @@ class MainViewModel @Inject constructor(
     private val _start = MutableStateFlow<String?>(null)
     val start: StateFlow<String?> = _start
 
+    val appearance: StateFlow<Appearance> = settings.appearance
+        .stateIn(viewModelScope, SharingStarted.Eagerly, Appearance.SYSTEM)
+
     init {
         viewModelScope.launch {
             val onboarded = settings.current() != null
-            _start.value = if (onboarded) Routes.TODAY else Routes.ONBOARDING
+            _start.value = if (onboarded) Routes.MAIN else Routes.ONBOARDING
             // Opening the app is a good moment to make sure the next reminder is scheduled.
             if (onboarded) rescheduler.reschedule()
             // The app is in the foreground here, so it's allowed to (re)start the peeking pet.
@@ -36,6 +42,9 @@ class MainViewModel @Inject constructor(
 
 object Routes {
     const val ONBOARDING = "onboarding"
-    const val TODAY = "today"
-    const val SETTINGS = "settings"
+    const val MAIN = "main"
+    const val PET = "pet"
+    const val GOAL = "goal"
+    const val REMINDERS = "reminders"
+    const val PEEK = "peek"
 }

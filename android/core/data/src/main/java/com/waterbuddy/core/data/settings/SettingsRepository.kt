@@ -4,8 +4,10 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.waterbuddy.core.model.Activity
+import com.waterbuddy.core.model.Appearance
 import com.waterbuddy.core.model.Climate
 import com.waterbuddy.core.model.OverlayMode
 import com.waterbuddy.core.model.UserSettings
@@ -24,6 +26,24 @@ class SettingsRepository @Inject constructor(
     val settings: Flow<UserSettings?> = store.data.map { it.toSettings() }
 
     suspend fun current(): UserSettings? = settings.first()
+
+    /** Changes only what [transform] changes, so editing one screen never resets another's settings. */
+    suspend fun update(transform: (UserSettings) -> UserSettings) {
+        current()?.let { save(transform(it)) }
+    }
+
+    val appearance: Flow<Appearance> = store.data.map { enumOr(it[APPEARANCE], Appearance.SYSTEM) }
+
+    suspend fun setAppearance(value: Appearance) {
+        store.edit { it[APPEARANCE] = value.name }
+    }
+
+    /** When the next reminder will fire (epoch ms), or null if none is scheduled. */
+    val nextReminderAt: Flow<Long?> = store.data.map { it[NEXT_REMINDER] }
+
+    suspend fun setNextReminderAt(epochMs: Long?) {
+        store.edit { p -> if (epochMs == null) p.remove(NEXT_REMINDER) else p[NEXT_REMINDER] = epochMs }
+    }
 
     suspend fun save(s: UserSettings) {
         store.edit { p ->
@@ -85,5 +105,7 @@ class SettingsRepository @Inject constructor(
         val OVERLAY = stringPreferencesKey("overlay_mode")
         val SNOOZES = intPreferencesKey("snooze_count")
         val REGISTERED_TZ = stringPreferencesKey("registered_tz")
+        val APPEARANCE = stringPreferencesKey("appearance")
+        val NEXT_REMINDER = longPreferencesKey("next_reminder_at")
     }
 }

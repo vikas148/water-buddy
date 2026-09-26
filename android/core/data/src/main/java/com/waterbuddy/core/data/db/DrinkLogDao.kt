@@ -14,6 +14,9 @@ interface DrinkLogDao {
     @Query("SELECT * FROM drink_logs WHERE deleted = 0 AND loggedAtEpochMs >= :fromMs AND loggedAtEpochMs < :toMs ORDER BY loggedAtEpochMs DESC")
     fun observeBetween(fromMs: Long, toMs: Long): Flow<List<DrinkLogEntity>>
 
+    @Query("SELECT * FROM drink_logs WHERE deleted = 0 AND loggedAtEpochMs >= :fromMs ORDER BY loggedAtEpochMs")
+    fun observeSince(fromMs: Long): Flow<List<DrinkLogEntity>>
+
     @Query("SELECT COALESCE(SUM(amountMl), 0) FROM drink_logs WHERE deleted = 0 AND loggedAtEpochMs >= :fromMs AND loggedAtEpochMs < :toMs")
     suspend fun totalBetween(fromMs: Long, toMs: Long): Int
 
