@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AdminUsersController } from './controllers/users.controller';
 import { AdminFlagsController } from './controllers/flags.controller';
+import { AdminMeController } from './controllers/me.controller';
 
 /**
  * Admin-only API (/admin/*), consumed by the Next.js panel.
@@ -9,6 +10,6 @@ import { AdminFlagsController } from './controllers/flags.controller';
  * moderation, app-config and admins as each module is built.
  */
 @Module({
-  controllers: [AdminUsersController, AdminFlagsController],
+  controllers: [AdminMeController, AdminUsersController, AdminFlagsController],
 })
 export class AdminModule {}

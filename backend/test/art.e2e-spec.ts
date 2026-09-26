@@ -81,6 +81,18 @@ describe('artwork managed from the admin panel (e2e)', () => {
       await http().get('/admin/art').set({ Authorization: 'Bearer unverified-owner' }).expect(403);
     });
 
+    it('tells the panel who is signed in', async () => {
+      const res = await http().get('/admin/me').set(as('artist')).expect(200);
+      expect(res.body).toEqual({ email: 'artist@example.com', role: 'content' });
+    });
+
+    it('allows the admin panel origin to call the API', async () => {
+      const res = await http().get('/v1/art/manifest').set('Origin', 'http://localhost:3001').expect(200);
+      expect(res.headers['access-control-allow-origin']).toBe('http://localhost:3001');
+      const other = await http().get('/v1/art/manifest').set('Origin', 'https://evil.example').expect(200);
+      expect(other.headers['access-control-allow-origin']).toBeUndefined();
+    });
+
     it('lets owners and content editors in, but not analysts', async () => {
       await http().get('/admin/art').set(as('owner')).expect(200);
       await http().get('/admin/art').set(as('artist')).expect(200);

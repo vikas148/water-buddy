@@ -1,12 +1,38 @@
-const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080';
+import { API_URL, auth } from './auth';
 
-/** Calls /admin/* routes with the admin session token. */
-export async function adminFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}/admin${path}`, {
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+/** Calls /admin/* with the signed-in admin's Firebase ID token. */
+export async function adminFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const user = auth.currentUser;
+  if (!user) throw new ApiError(401, 'Not signed in');
+  const res = await fetch(`${API_URL}/admin${path}`, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
+    headers: {
+      Authorization: `Bearer ${await user.getIdToken()}`,
+      ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+      ...init.headers,
+    },
     cache: 'no-store',
   });
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  if (!res.ok) {
+    let message = `${res.status} ${res.statusText}`;
+    try {
+      const body = await res.json();
+      message = Array.isArray(body.message) ? body.message.join(', ') : (body.message ?? message);
+    } catch {
+      // not JSON
+    }
+    throw new ApiError(res.status, message);
+  }
   return res.json() as Promise<T>;
+}
+
+/** Turns a relative file URL from the API ("/v1/art/files/...") into an absolute one. */
+export function assetUrl(url: string): string {
+  return url.startsWith('/') ? `${API_URL}${url}` : url;
 }
