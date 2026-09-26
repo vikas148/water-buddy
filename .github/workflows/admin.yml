@@ -1,5 +1,6 @@
 name: admin
 on:
+  workflow_dispatch:
   push: { paths: ["admin/**"] }
   pull_request: { paths: ["admin/**"] }
 jobs:

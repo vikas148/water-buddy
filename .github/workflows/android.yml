@@ -1,5 +1,6 @@
 name: android
 on:
+  workflow_dispatch:
   push: { paths: ["android/**"] }
   pull_request: { paths: ["android/**"] }
 jobs:
