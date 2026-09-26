@@ -69,8 +69,8 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
         Text("Peeking pet", style = MaterialTheme.typography.titleMedium)
         PeekPreview()
         Text(
-            "Momo can peek from the edge of your screen while you use other apps. " +
-                "Tap once to bring Momo out, tap again to log a glass. Drag to move.",
+            "Olli can peek from the edge of your screen while you use other apps. " +
+                "Tap once to bring Olli out, tap again to log a glass. Drag to move.",
             style = MaterialTheme.typography.bodyMedium,
         )
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -101,7 +101,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
             }
         }
         Text(
-            "Momo hides while the screen is off, during calls and when another app is full screen.",
+            "Olli hides while the screen is off, during calls and when another app is full screen.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

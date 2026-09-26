@@ -126,7 +126,7 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
             observeToday().collect { status ->
                 mood.value = status.mood
                 glassMl.value = status.settings.glassMl
-                // Water logged somewhere else (app, notification) while Momo is out: celebrate.
+                // Water logged somewhere else (app, notification) while Olli is out: celebrate.
                 val before = lastTotalMl
                 lastTotalMl = status.totalMl
                 if (before != null && status.totalMl > before && state.value == PeekState.ALERT) celebrate()
@@ -331,7 +331,7 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     private fun startInForeground() {
         val channel = NotificationChannel(CHANNEL_ID, "Peeking pet", NotificationManager.IMPORTANCE_MIN).apply {
-            description = "Shown while Momo peeks from the edge of your screen"
+            description = "Shown while Olli peeks from the edge of your screen"
             setShowBadge(false)
         }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -344,8 +344,8 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
         }
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_peek)
-            .setContentTitle("Momo is peeking")
-            .setContentText("Tap Momo twice to log a glass. Drag to move.")
+            .setContentTitle("Olli is peeking")
+            .setContentText("Tap Olli twice to log a glass. Drag to move.")
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(open)

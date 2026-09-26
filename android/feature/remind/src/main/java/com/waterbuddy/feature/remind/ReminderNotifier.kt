@@ -69,6 +69,6 @@ class ReminderNotifier @Inject constructor(
         const val CHANNEL_ID = "reminders"
         private const val NOTIFICATION_ID = 1
         // TODO: use the active pet's name once the collection exists.
-        const val PET_NAME = "Momo"
+        const val PET_NAME = "Olli"
     }
 }

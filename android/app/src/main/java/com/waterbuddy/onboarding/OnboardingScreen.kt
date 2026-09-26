@@ -73,7 +73,7 @@ fun OnboardingScreen(onDone: () -> Unit, viewModel: OnboardingViewModel = hiltVi
 private fun Welcome(onNext: () -> Unit) {
     Spacer(Modifier.height(48.dp))
     PetView(Mood.HAPPY, size = 180.dp)
-    Text("Hi, I'm Momo!", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+    Text("Hi, I'm Olli!", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
     Text(
         "I live in a little pond that fills up when you drink water. Keep me splashing and I'll keep you hydrated.",
         textAlign = TextAlign.Center,

@@ -30,6 +30,6 @@ data class UserSettings(
 )
 
 /** Pets never die or suffer: the worst states are SLEEPY and DUSTY. */
-enum class Mood { TIRED, HAPPY, FOOD_COMA, THIRSTY, DUSTY, PROUD, SLEEPY, CELEBRATING }
+enum class Mood { TIRED, HAPPY, FOOD_COMA, PLAYFUL, THIRSTY, DUSTY, PROUD, SLEEPY, CELEBRATING }
 
 enum class TimeOfDay { WAKE_UP, MORNING, AFTER_LUNCH, AFTERNOON, EVENING, NIGHT }

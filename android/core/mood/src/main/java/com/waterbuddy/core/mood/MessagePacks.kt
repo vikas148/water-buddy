@@ -24,6 +24,10 @@ object MessagePacks {
             "Lunch was great. Now we float... and drink a glass.",
             "Too full to swim. A glass of water would help us both.",
         ),
+        Mood.PLAYFUL to listOf(
+            "Race you to the bottom of this glass!",
+            "Splash break! One glass, then back to fun.",
+        ),
         Mood.THIRSTY to listOf(
             "My pond is getting shallow... a glass would help!",
             "Psst. The fish are asking where the water went.",
@@ -47,10 +51,13 @@ object MessagePacks {
 
     private val sassy = listOf(
         "Snoozed again? My pond has noticed.",
-        "I'm not saying I'm dramatic, but I'm fainting. Gracefully. Drink?",
+        "I'm not saying I'm dramatic, but I've been practising my sad eyes. Drink?",
         "Third time's the charm. Glass. Now. Please. 💧",
         "Okay, I'll just sit here. In my puddle. Waiting.",
     )
+
+    /** Every built-in line, for content checks. */
+    internal fun allLines(): List<String> = lines.values.flatten() + sassy
 
     /** [snoozes] escalates the tone; after the first snooze, sassy lines take over. */
     fun pick(mood: Mood, snoozes: Int = 0, random: Random = Random.Default): String {
@@ -64,6 +71,7 @@ object MessagePacks {
         Mood.TIRED -> "$petName is waking up"
         Mood.THIRSTY, Mood.DUSTY -> "$petName is thirsty"
         Mood.FOOD_COMA -> "$petName is in a food coma"
+        Mood.PLAYFUL -> "$petName wants to play"
         Mood.PROUD -> "$petName is proud of you"
         Mood.CELEBRATING -> "$petName is celebrating"
         Mood.SLEEPY -> "$petName is sleeping"

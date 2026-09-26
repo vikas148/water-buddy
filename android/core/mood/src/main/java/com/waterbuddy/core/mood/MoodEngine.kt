@@ -21,6 +21,7 @@ object MoodEngine {
         timeOfDay == TimeOfDay.WAKE_UP && hydrationPercent < 15 -> Mood.TIRED
         timeOfDay == TimeOfDay.AFTER_LUNCH -> Mood.FOOD_COMA
         timeOfDay == TimeOfDay.EVENING && !behindSchedule -> Mood.PROUD
+        timeOfDay == TimeOfDay.AFTERNOON && !behindSchedule -> Mood.PLAYFUL
         behindSchedule -> Mood.THIRSTY
         else -> Mood.HAPPY
     }

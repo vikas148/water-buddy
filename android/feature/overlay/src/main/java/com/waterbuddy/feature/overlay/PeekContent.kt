@@ -47,8 +47,8 @@ internal fun PeekContent(
     onTap: () -> Unit,
 ) {
     val description = when (state) {
-        PeekState.PEEK -> "Momo is peeking. Tap to bring Momo out."
-        PeekState.ALERT -> "Momo is holding a glass. Tap to log $glassMl ml."
+        PeekState.PEEK -> "Olli is peeking. Tap to bring Olli out."
+        PeekState.ALERT -> "Olli is holding a glass. Tap to log $glassMl ml."
         PeekState.CELEBRATE -> "Logged $glassMl ml."
     }
     Box(

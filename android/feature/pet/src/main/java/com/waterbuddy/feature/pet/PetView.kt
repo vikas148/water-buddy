@@ -32,7 +32,7 @@ private val Ink = Color(0xFF3B2A20)
 private val Blush = Color(0xFFF4A3A3)
 
 /**
- * Placeholder for the Rive pet: Momo the otter, drawn in code. Breathes, blinks and changes
+ * Placeholder for the Rive pet: Olli the otter, drawn in code. Breathes, blinks and changes
  * expression with [mood]. Swap the body for a RiveAnimationView once the .riv files exist;
  * the signature stays the same so callers don't change.
  *
@@ -137,7 +137,7 @@ private fun DrawScope.drawOtter(mood: Mood, blink: Float) {
         else -> drawArc(Ink, 20f, 140f, false, Offset(w * 0.43f, mouthTop - h * 0.02f), Size(w * 0.14f, h * 0.06f), style = stroke)
     }
 
-    if (mood == Mood.CELEBRATING || mood == Mood.PROUD || mood == Mood.HAPPY) {
+    if (mood == Mood.CELEBRATING || mood == Mood.PROUD || mood == Mood.HAPPY || mood == Mood.PLAYFUL) {
         drawCircle(Blush.copy(alpha = 0.6f), radius = w * 0.04f, center = Offset(w * 0.28f, h * 0.4f))
         drawCircle(Blush.copy(alpha = 0.6f), radius = w * 0.04f, center = Offset(w * 0.72f, h * 0.4f))
     }

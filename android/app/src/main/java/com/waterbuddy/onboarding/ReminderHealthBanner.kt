@@ -42,7 +42,7 @@ fun ReminderHealthBanner(includeNotifications: Boolean = true) {
     val issue = remember(refresh) { detect(context, includeNotifications) } ?: return
 
     val (text, action) = when (issue) {
-        Issue.NOTIFICATIONS_OFF -> "Notifications are off, so Momo can't remind you." to "Turn on"
+        Issue.NOTIFICATIONS_OFF -> "Notifications are off, so Olli can't remind you." to "Turn on"
         Issue.EXACT_ALARMS_OFF -> "Allow \"Alarms & reminders\" so reminders arrive on time." to "Allow"
         Issue.BATTERY_RESTRICTED -> (BatteryOptimizationGuide.brandTip() ?: "Battery saver may delay reminders.") to "Open settings"
     }
