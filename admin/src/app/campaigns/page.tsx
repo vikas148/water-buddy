@@ -1,4 +1,9 @@
-// Composer, targeting, {name}/{pet_name} tokens, scheduling, preview, weekly frequency cap, results.
+import { Planned } from '@/components/planned';
+
 export default function CampaignsPage() {
-  return <h1 className="text-2xl font-semibold">Campaigns</h1>;
+  return (
+    <Planned title="Campaigns" phase="a later release">
+      <p>Push messages to groups of users or topics: schedule, preview, send a test to your phone, with a weekly limit per user.</p>
+    </Planned>
+  );
 }

@@ -1,4 +1,10 @@
-// A/B test reminder copy, paywall price, onboarding. Auto-stop if crash rate rises.
+import { Planned } from '@/components/planned';
+
 export default function ExperimentsPage() {
-  return <h1 className="text-2xl font-semibold">Experiments</h1>;
+  return (
+    <Planned title="Experiments" phase="v1.2 (with the paywall)">
+      <p>A/B tests for reminder copy, paywall price and onboarding, with the winning metric for each group.</p>
+      <p>Until then, try a change on a share of users with a flag in Feature launches.</p>
+    </Planned>
+  );
 }

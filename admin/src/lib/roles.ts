@@ -3,7 +3,7 @@ export type AdminRole = 'owner' | 'admin' | 'support' | 'content' | 'analyst';
 /** UI-side hints only. The backend enforces roles on every admin route. */
 export const NAV: { href: string; label: string; roles: AdminRole[] }[] = [
   { href: '/', label: 'Dashboard', roles: ['owner', 'admin', 'analyst'] },
-  { href: '/features', label: 'Feature launches', roles: ['owner', 'admin'] },
+  { href: '/features', label: 'Feature launches', roles: ['owner', 'admin', 'analyst'] },
   { href: '/experiments', label: 'Experiments', roles: ['owner', 'admin', 'analyst'] },
   { href: '/users', label: 'Users', roles: ['owner', 'admin', 'support'] },
   { href: '/payments', label: 'Payments', roles: ['owner', 'admin'] },

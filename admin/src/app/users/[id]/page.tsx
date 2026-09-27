@@ -1,6 +1,206 @@
-// Profile, devices, logs, streak, wallet, pets, friends, nudges, payment timeline.
-// Actions: suspend, unsuspend, reset streak, grant Droplets/pets, temporary premium, force logout, delete.
-export default async function UserDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  return <h1 className="text-2xl font-semibold">User {id}</h1>;
+'use client';
+
+import Link from 'next/link';
+import { useParams, useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { Badge, Button, Card, ErrorBox, formatDate, inputClass, useLoad, useReasonPrompt } from '@/components/ui';
+import { adminFetch } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+
+interface UserDetail {
+  id: string;
+  name: string | null;
+  city: string | null;
+  country: string | null;
+  tz: string;
+  status: string;
+  createdAt: string;
+  lastSeenAt: string | null;
+  appVersion: number | null;
+  goalMl: number | null;
+  overlayMode: string;
+  devices: { appVersion: string | null; osVersion: string | null; lastSeenAt: string }[];
+  last14Days: { day: string; ml: number; logs: number }[];
+  totals: { logs: number; ml: number; firstLog: string | null; lastLog: string | null };
+  notes: { id: string; text: string; createdAt: string; admin: string }[];
+  history: { id: string; action: string; reason: string | null; at: string; admin: string | null }[];
+}
+
+const tone = (s: string) => (s === 'active' ? 'green' : s === 'suspended' ? 'amber' : 'red') as 'green' | 'amber' | 'red';
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex justify-between gap-4 py-1.5 text-sm">
+      <span className="text-slate-500">{label}</span>
+      <span className="text-right text-slate-900">{children}</span>
+    </div>
+  );
+}
+
+export default function UserDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const { state } = useAuth();
+  const role = state.status === 'signed-in' ? state.admin.role : null;
+  const { data: u, error, setData } = useLoad(() => adminFetch<UserDetail>(`/users/${id}`), [id]);
+  const [revealed, setRevealed] = useState<{ name: string | null; city: string | null; firebaseUid: string } | null>(null);
+  const [note, setNote] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const { ask, dialog } = useReasonPrompt();
+
+  async function run<T>(fn: () => Promise<T>) {
+    try {
+      const result = await fn();
+      setActionError(null);
+      return result;
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Something went wrong');
+      return null;
+    }
+  }
+
+  async function act(action: string, title: string, detail: string, danger = false) {
+    const reason = await ask(title, { detail, danger });
+    if (!reason) return;
+    const result = await run(() => adminFetch<UserDetail | { deleted: true }>(`/users/${id}/actions`, { method: 'POST', body: JSON.stringify({ action, reason }) }));
+    if (!result) return;
+    if ('deleted' in result) router.push('/users');
+    else setData(result);
+  }
+
+  async function reveal() {
+    const reason = await ask('Show personal details?', { detail: 'Only when you need them, for example to answer a support ticket.' });
+    if (!reason) return;
+    const r = await run(() => adminFetch<typeof revealed>(`/users/${id}/reveal`, { method: 'POST', body: JSON.stringify({ reason }) }));
+    if (r) {
+      setRevealed(r);
+      const fresh = await run(() => adminFetch<UserDetail>(`/users/${id}`));
+      if (fresh) setData(fresh);
+    }
+  }
+
+  async function addNote(e: React.FormEvent) {
+    e.preventDefault();
+    const r = await run(() => adminFetch<UserDetail>(`/users/${id}/notes`, { method: 'POST', body: JSON.stringify({ text: note }) }));
+    if (r) {
+      setData(r);
+      setNote('');
+    }
+  }
+
+  const maxMl = Math.max(1, ...(u?.last14Days.map((d) => d.ml) ?? []));
+
+  return (
+    <div className="max-w-5xl">
+      <Link href="/users" className="text-sm text-blue-700 hover:underline">
+        ← Users
+      </Link>
+      <ErrorBox error={error ?? actionError} />
+      {!u && !error && <p className="mt-4 text-slate-500">Loading…</p>}
+      {u && (
+        <>
+          <div className="mt-2 mb-6 flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-semibold text-slate-900">{revealed?.name ?? u.name ?? 'No name'}</h1>
+            <Badge tone={tone(u.status)}>{u.status}</Badge>
+            <span className="font-mono text-xs text-slate-500">{u.id}</span>
+          </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <h2 className="mb-2 font-medium">Profile</h2>
+              <Row label="City">{revealed?.city ?? u.city ?? '—'}</Row>
+              {revealed && <Row label="Firebase UID"><span className="font-mono text-xs">{revealed.firebaseUid}</span></Row>}
+              <Row label="Country">{u.country ?? '—'}</Row>
+              <Row label="Time zone">{u.tz}</Row>
+              <Row label="Joined">{formatDate(u.createdAt)}</Row>
+              <Row label="Last opened the app">{formatDate(u.lastSeenAt)}</Row>
+              <Row label="App version">{u.appVersion ?? '—'}</Row>
+              <Row label="Peeking pet">{u.overlayMode}</Row>
+              <Row label="Devices">{u.devices.length ? u.devices.map((d) => `${d.appVersion ?? '?'} on ${d.osVersion ?? '?'}`).join(', ') : '—'}</Row>
+              {!revealed && (
+                <Button className="mt-3" onClick={reveal}>
+                  Reveal personal details
+                </Button>
+              )}
+            </Card>
+            <Card>
+              <h2 className="mb-2 font-medium">Water</h2>
+              <Row label="Drinks logged">{u.totals.logs.toLocaleString()}</Row>
+              <Row label="Total">{(u.totals.ml / 1000).toLocaleString()} L</Row>
+              <Row label="First / last drink">
+                {formatDate(u.totals.firstLog)} / {formatDate(u.totals.lastLog)}
+              </Row>
+              <h3 className="mt-4 mb-2 text-sm text-slate-600">Last 14 days (their time zone)</h3>
+              {u.last14Days.length === 0 && <p className="text-sm text-slate-500">No drinks in the last 14 days.</p>}
+              <ul className="space-y-1">
+                {u.last14Days.map((d) => (
+                  <li key={d.day} className="flex items-center gap-2 text-xs">
+                    <span className="w-20 text-slate-500">{d.day}</span>
+                    <span className="h-2 rounded-full bg-blue-600" style={{ width: `${(d.ml / maxMl) * 60}%` }} />
+                    <span className="tabular-nums text-slate-700">
+                      {d.ml.toLocaleString()} ml · {d.logs}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+            <Card>
+              <h2 className="mb-3 font-medium">Actions</h2>
+              <div className="flex flex-wrap gap-2">
+                {u.status === 'active' ? (
+                  <Button onClick={() => act('suspend', 'Suspend this account?', 'The app stops syncing and social features are blocked until you unsuspend.')}>Suspend</Button>
+                ) : (
+                  <Button onClick={() => act('unsuspend', 'Unsuspend this account?', 'Everything works again for them.')}>Unsuspend</Button>
+                )}
+                <Button onClick={() => act('force-logout', 'Sign them out everywhere?', 'Their session ends within an hour. Anonymous accounts start fresh after this.')}>
+                  Force logout
+                </Button>
+                {(role === 'owner' || role === 'admin') && (
+                  <Button variant="danger" onClick={() => act('delete', 'Delete this account and all its data?', 'This cannot be undone.', true)}>
+                    Delete account
+                  </Button>
+                )}
+              </div>
+            </Card>
+            <Card>
+              <h2 className="mb-3 font-medium">Support notes</h2>
+              <form onSubmit={addNote} className="mb-3 flex gap-2">
+                <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note…" className={inputClass} />
+                <Button type="submit" disabled={!note.trim()}>
+                  Add
+                </Button>
+              </form>
+              <ul className="space-y-2 text-sm">
+                {u.notes.map((n) => (
+                  <li key={n.id}>
+                    <p className="text-slate-800">{n.text}</p>
+                    <p className="text-xs text-slate-500">
+                      {n.admin} · {formatDate(n.createdAt)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          </div>
+          <section className="mt-6">
+            <h2 className="mb-2 text-lg font-semibold text-slate-800">History</h2>
+            <Card className="p-0">
+              <ul className="divide-y divide-slate-100 text-sm">
+                {u.history.length === 0 && <li className="px-5 py-3 text-slate-500">No admin actions yet.</li>}
+                {u.history.map((h) => (
+                  <li key={h.id} className="flex flex-wrap gap-3 px-5 py-2">
+                    <span className="font-mono text-xs text-slate-700">{h.action}</span>
+                    <span className="flex-1 text-slate-600">{h.reason}</span>
+                    <span className="text-xs text-slate-500">
+                      {h.admin} · {formatDate(h.at)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          </section>
+        </>
+      )}
+      {dialog}
+    </div>
+  );
 }

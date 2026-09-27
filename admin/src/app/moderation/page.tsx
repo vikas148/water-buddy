@@ -1,4 +1,10 @@
-// Reports on usernames or nudge abuse, block users, support notes linked to the user timeline.
+import { Planned } from '@/components/planned';
+
 export default function ModerationPage() {
-  return <h1 className="text-2xl font-semibold">Moderation & support</h1>;
+  return (
+    <Planned title="Moderation & support" phase="v1.1 (with friends)">
+      <p>Reports about usernames or nudge abuse, blocking, linked to the user&apos;s timeline.</p>
+      <p>Support notes, suspending and deleting accounts already work on each user&apos;s page in Users.</p>
+    </Planned>
+  );
 }
