@@ -16,7 +16,7 @@ import { FriendsModule } from './modules/friends/friends.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { DevicesModule } from './modules/devices/devices.module';
 import { AdminModule } from './modules/admin/admin.module';
-import { NotificationsModule } from './modules/notifications/notifications.module';
+import { NotificationsModule } from './modules/notifications/push';
 import { HealthModule } from './modules/health/health.controller';
 import { LegalModule } from './modules/legal/legal.controller';
 

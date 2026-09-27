@@ -2,7 +2,9 @@ import { BadRequestException, Inject, Injectable, Logger, NotFoundException } fr
 import { Pool } from 'pg';
 import { AccountAdmin } from '../../infra/firebase/token-verifier';
 import { PG_POOL } from '../../infra/database/database.module';
+import { checkName, cleanName } from '../../common/names';
 import { isValidTimeZone } from '../auth/auth.service';
+import { ProgressService } from '../logs/progress.service';
 
 export interface Profile {
   id: string;
@@ -46,6 +48,7 @@ const USER_TABLES = [
   'DELETE FROM nudges WHERE from_user = $1 OR to_user = $1',
   'DELETE FROM promo_entitlements WHERE user_id = $1',
   'DELETE FROM notification_sends WHERE user_id = $1',
+  'DELETE FROM reports WHERE reporter = $1 OR reported = $1',
   'DELETE FROM users WHERE id = $1', // devices and support notes go with it (ON DELETE CASCADE)
 ];
 
@@ -56,6 +59,7 @@ export class UsersService {
   constructor(
     @Inject(PG_POOL) private readonly db: Pool,
     private readonly accounts: AccountAdmin,
+    private readonly progress: ProgressService,
   ) {}
 
   async getMe(userId: string): Promise<Profile> {
@@ -83,10 +87,17 @@ export class UsersService {
 
   async updateMe(userId: string, patch: ProfilePatch): Promise<Profile> {
     if (patch.tz !== undefined && (!patch.tz || !isValidTimeZone(patch.tz))) throw new BadRequestException('Unknown time zone');
+    if (typeof patch.name === 'string') {
+      const problem = checkName(patch.name);
+      if (problem) throw new BadRequestException(problem);
+      patch = { ...patch, name: cleanName(patch.name) };
+    }
     const entries = Object.entries(patch).filter(([k, v]) => v !== undefined && k in COLUMNS) as [keyof ProfilePatch, unknown][];
     if (entries.length) {
       const sets = entries.map(([k], i) => `${COLUMNS[k]} = $${i + 2}`).join(', ');
       await this.db.query(`UPDATE users SET ${sets} WHERE id = $1`, [userId, ...entries.map(([, v]) => v)]);
+      // A new goal or time zone changes whether today counts as met.
+      if (patch.goalMl !== undefined || patch.tz !== undefined) await this.progress.refreshDays(userId, [new Date().toISOString()]);
     }
     return this.getMe(userId);
   }

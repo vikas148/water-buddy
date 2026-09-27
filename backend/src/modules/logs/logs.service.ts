@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Pool } from 'pg';
 import { PG_POOL } from '../../infra/database/database.module';
 import type { LogDto } from './logs.controller';
+import { ProgressService } from './progress.service';
 
 export const MAX_BATCH = 500;
 const MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000; // older logs can't affect anything the app shows
@@ -16,7 +17,10 @@ export interface BatchResult {
 
 @Injectable()
 export class LogsService {
-  constructor(@Inject(PG_POOL) private readonly db: Pool) {}
+  constructor(
+    @Inject(PG_POOL) private readonly db: Pool,
+    private readonly progress: ProgressService,
+  ) {}
 
   /**
    * Idempotent upsert keyed by the client UUID, so retries and duplicate syncs are harmless.
@@ -60,6 +64,8 @@ export class LogsService {
 
     const stored = new Set(rows.map((r) => r.id));
     for (const log of valid) if (!stored.has(log.id)) rejected.push(log.id);
+    // Friends' progress, streaks and Droplets read the daily totals.
+    await this.progress.refreshDays(userId, valid.filter((l) => stored.has(l.id)).map((l) => l.loggedAt));
     return { accepted: [...stored], rejected };
   }
 }

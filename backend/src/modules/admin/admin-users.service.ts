@@ -4,9 +4,11 @@ import { AuditService } from '../../common/audit/audit.service';
 import { AdminUser } from '../../common/guards/admin-auth.guard';
 import { PG_POOL } from '../../infra/database/database.module';
 import { AccountAdmin } from '../../infra/firebase/token-verifier';
+import { ProgressService } from '../logs/progress.service';
 import { UsersService } from '../users/users.service';
+import { AdminSocialService } from './admin-social.service';
 
-export const USER_ACTIONS = ['suspend', 'unsuspend', 'force-logout', 'delete'] as const;
+export const USER_ACTIONS = ['suspend', 'unsuspend', 'force-logout', 'delete', 'grant-droplets', 'clear-name'] as const;
 export type UserAction = (typeof USER_ACTIONS)[number];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -25,6 +27,8 @@ export class AdminUsersService {
     private readonly audit: AuditService,
     private readonly users: UsersService,
     private readonly accounts: AccountAdmin,
+    private readonly progress: ProgressService,
+    private readonly social: AdminSocialService,
   ) {}
 
   async search(q: string | undefined, status: string | undefined) {
@@ -64,7 +68,7 @@ export class AdminUsersService {
 
   async detail(id: string) {
     const u = await this.row(id);
-    const [devices, days, totals, notes, history] = await Promise.all([
+    const [devices, days, totals, notes, history, droplets, streak, social] = await Promise.all([
       this.db.query('SELECT app_version, os_version, last_seen_at FROM devices WHERE user_id = $1 ORDER BY last_seen_at DESC', [id]),
       this.db.query(
         `SELECT to_char((logged_at AT TIME ZONE $2)::date, 'YYYY-MM-DD') AS day, sum(amount_ml)::int AS ml, count(*)::int AS logs
@@ -87,7 +91,19 @@ export class AdminUsersService {
          WHERE l.target = $1 ORDER BY l.at DESC LIMIT 50`,
         [`user:${id}`],
       ),
+      this.progress.balance(id),
+      this.progress.streaks(id),
+      this.db.query(
+        `SELECT
+           (SELECT count(*)::int FROM friendships WHERE (user_a = $1 OR user_b = $1) AND status = 'accepted') AS friends,
+           (SELECT count(*)::int FROM nudges WHERE from_user = $1 AND created_at > now() - interval '7 days') AS nudges_sent_7d,
+           (SELECT count(*)::int FROM reports WHERE reported = $1) AS reports_against,
+           (SELECT count(*)::int FROM reports WHERE reported = $1 AND status = 'open') AS open_reports,
+           (SELECT array_agg(p.slug ORDER BY p.sort) FROM user_pets up JOIN pets p ON p.id = up.pet_id WHERE up.user_id = $1) AS pets`,
+        [id],
+      ),
     ]);
+    const s = social.rows[0];
     return {
       id: u.id,
       name: mask(u.name),
@@ -100,6 +116,14 @@ export class AdminUsersService {
       appVersion: u.app_version,
       goalMl: u.goal_ml,
       overlayMode: u.overlay_mode,
+      activePet: u.active_pet,
+      pets: ['olli', ...(s.pets ?? [])],
+      droplets,
+      streak,
+      friends: s.friends,
+      nudgesSent7d: s.nudges_sent_7d,
+      reportsAgainst: s.reports_against,
+      openReports: s.open_reports,
       devices: devices.rows.map((d) => ({ appVersion: d.app_version, osVersion: d.os_version, lastSeenAt: d.last_seen_at })),
       last14Days: days.rows,
       totals: { logs: totals.rows[0].logs, ml: totals.rows[0].ml, firstLog: totals.rows[0].first_log, lastLog: totals.rows[0].last_log },
@@ -115,7 +139,7 @@ export class AdminUsersService {
     return { name: u.name, city: u.city, firebaseUid: u.firebase_uid };
   }
 
-  async act(id: string, action: UserAction, reason: string, admin: AdminUser) {
+  async act(id: string, action: UserAction, reason: string, admin: AdminUser, amount?: number) {
     const u = await this.row(id);
     if (action === 'delete' && admin.role !== 'owner' && admin.role !== 'admin') {
       throw new ForbiddenException('Only owners and admins can delete accounts');
@@ -132,6 +156,12 @@ export class AdminUsersService {
       case 'force-logout':
         await this.accounts.revokeSessions(u.firebase_uid);
         await this.audit.record({ adminId: admin.id, action: 'user.force-logout', target: `user:${id}`, reason });
+        break;
+      case 'grant-droplets':
+        await this.social.grantDroplets(id, amount ?? 0, reason, admin);
+        break;
+      case 'clear-name':
+        await this.social.clearName(id, reason, admin);
         break;
       case 'delete':
         // Recorded first: after deletion there is nothing left to point at.

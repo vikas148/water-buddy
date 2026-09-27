@@ -1,15 +1,88 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Pool } from 'pg';
+import { PG_POOL } from '../../infra/database/database.module';
+import { DROPLETS, ProgressService } from '../logs/progress.service';
 
-/** Catalog, owned pets, spend Droplets (server validates balances). */
+/** Everyone starts with Olli, for free. */
+export const STARTER_PET = 'olli';
+
+/** The buddy collection: catalog, what you own, spending Droplets (the server checks the balance). */
 @Injectable()
 export class PetsService {
-  async list() {
-    // TODO
-    return {};
+  constructor(
+    @Inject(PG_POOL) private readonly db: Pool,
+    private readonly progress: ProgressService,
+  ) {}
+
+  async list(userId: string) {
+    const [pets, owned, user, balance, streaks] = await Promise.all([
+      this.db.query('SELECT * FROM pets WHERE active ORDER BY sort, id'),
+      this.db.query('SELECT p.slug FROM user_pets up JOIN pets p ON p.id = up.pet_id WHERE up.user_id = $1', [userId]),
+      this.db.query('SELECT active_pet FROM users WHERE id = $1', [userId]),
+      this.progress.balance(userId),
+      this.progress.streaks(userId),
+    ]);
+    const mine = new Set([STARTER_PET, ...owned.rows.map((r) => r.slug)]);
+    return {
+      droplets: balance,
+      rules: DROPLETS,
+      streak: streaks,
+      active: user.rows[0]?.active_pet ?? STARTER_PET,
+      pets: pets.rows.map((p) => ({
+        slug: p.slug,
+        name: p.name,
+        youngName: p.young_name,
+        description: p.description,
+        rarity: p.rarity,
+        price: p.price_droplets,
+        premiumOnly: p.premium_only,
+        evolvesAtStreak: p.evolves_at_streak,
+        owned: mine.has(p.slug),
+      })),
+    };
   }
 
-  async adopt(id: string) {
-    // TODO
-    return {};
+  /**
+   * Spends Droplets on a buddy. The per-user lock makes two taps (or two phones) at once
+   * unable to spend the same Droplets twice.
+   */
+  async adopt(userId: string, slug: string) {
+    const client = await this.db.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`wallet:${userId}`]);
+      const { rows } = await client.query('SELECT id, name, price_droplets, premium_only FROM pets WHERE slug = $1 AND active', [slug]);
+      const pet = rows[0];
+      if (!pet) throw new NotFoundException('No such buddy');
+      if (pet.premium_only) throw new ForbiddenException('This buddy comes with Premium');
+      const has = await client.query('SELECT 1 FROM user_pets WHERE user_id = $1 AND pet_id = $2', [userId, pet.id]);
+      if (has.rows[0] || slug === STARTER_PET) throw new ConflictException(`${pet.name} is already yours`);
+      const balance = await this.progress.balance(userId, client);
+      if (balance < pet.price_droplets) {
+        throw new BadRequestException(`You need ${pet.price_droplets - balance} more Droplets for ${pet.name}. Keep drinking!`);
+      }
+      await client.query('INSERT INTO wallet_txns (user_id, delta, reason, ref) VALUES ($1, $2, $3, $4)', [userId, -pet.price_droplets, 'adopt', slug]);
+      await client.query('INSERT INTO user_pets (user_id, pet_id) VALUES ($1, $2)', [userId, pet.id]);
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+    return this.list(userId);
+  }
+
+  /** Makes an owned buddy the one living in the pond (and peeking, and visiting friends). */
+  async activate(userId: string, slug: string) {
+    if (slug !== STARTER_PET) {
+      const { rows } = await this.db.query(
+        'SELECT 1 FROM user_pets up JOIN pets p ON p.id = up.pet_id WHERE up.user_id = $1 AND p.slug = $2',
+        [userId, slug],
+      );
+      if (!rows[0]) throw new ForbiddenException("That buddy isn't yours yet");
+    }
+    await this.db.query('UPDATE users SET active_pet = $2 WHERE id = $1', [userId, slug]);
+    return this.list(userId);
   }
 }

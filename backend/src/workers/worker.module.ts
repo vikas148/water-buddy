@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { DatabaseModule } from '../infra/database/database.module';
 import { RedisModule } from '../infra/redis/redis.module';
-import { NotificationsModule } from '../modules/notifications/notifications.module';
+import { NotificationsModule } from '../modules/notifications/push';
 import { PushProcessor } from './push.processor';
 import { BillingProcessor } from './billing.processor';
 import { StreaksProcessor } from './streaks.processor';

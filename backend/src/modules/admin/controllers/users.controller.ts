@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { IsIn, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { CurrentAdmin } from '../../../common/decorators/current-admin.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { AdminAuthGuard, AdminUser } from '../../../common/guards/admin-auth.guard';
@@ -15,6 +15,11 @@ class ReasonDto {
 class ActionDto extends ReasonDto {
   @IsIn(USER_ACTIONS)
   action: UserAction;
+
+  /** For grant-droplets. */
+  @IsOptional()
+  @IsInt()
+  amount?: number;
 }
 
 class NoteDto {
@@ -47,11 +52,11 @@ export class AdminUsersController {
     return this.users.reveal(id, body.reason, admin);
   }
 
-  /** suspend | unsuspend | force-logout | delete (delete: owner and admin only). */
+  /** suspend | unsuspend | force-logout | grant-droplets | clear-name | delete (delete: owner and admin only). */
   @Post(':id/actions')
   @HttpCode(200)
   act(@Param('id') id: string, @Body() body: ActionDto, @CurrentAdmin() admin: AdminUser) {
-    return this.users.act(id, body.action, body.reason, admin);
+    return this.users.act(id, body.action, body.reason, admin, body.amount);
   }
 
   @Post(':id/notes')

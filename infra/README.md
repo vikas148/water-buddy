@@ -42,10 +42,12 @@ Use the Google Cloud project that belongs to your Firebase project (`water-buddy
    gcloud config set project $PROJECT
    gcloud artifacts repositories create water-buddy --repository-format=docker --location=asia-south1
 
-   # Who the API runs as (it needs Firebase Auth admin to delete accounts and sign people out).
+   # Who the API runs as (Firebase Auth admin to delete accounts and sign people out, FCM for nudges).
    gcloud iam service-accounts create water-buddy-api
    gcloud projects add-iam-policy-binding $PROJECT --member=serviceAccount:water-buddy-api@$PROJECT.iam.gserviceaccount.com --role=roles/firebaseauth.admin
    gcloud projects add-iam-policy-binding $PROJECT --member=serviceAccount:water-buddy-api@$PROJECT.iam.gserviceaccount.com --role=roles/secretmanager.secretAccessor
+   # Sending nudges from friends (push notifications).
+   gcloud projects add-iam-policy-binding $PROJECT --member=serviceAccount:water-buddy-api@$PROJECT.iam.gserviceaccount.com --role=roles/firebasecloudmessaging.admin
 
    # Who GitHub deploys as.
    gcloud iam service-accounts create github-deploy
