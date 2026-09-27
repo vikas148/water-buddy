@@ -14,7 +14,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.waterbuddy.core.data.art.ArtRepository
 import com.waterbuddy.core.data.art.ArtSlots
+import com.waterbuddy.core.data.social.CollectionRepository
+import com.waterbuddy.core.model.Buddy
 import com.waterbuddy.core.model.Mood
+import kotlinx.coroutines.flow.first
 import com.waterbuddy.core.mood.MessagePacks
 import com.waterbuddy.feature.pet.petBitmap
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -25,6 +28,7 @@ import javax.inject.Singleton
 class ReminderNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
     private val art: ArtRepository,
+    private val collection: CollectionRepository,
 ) : ReminderAlerts {
     private val manager = NotificationManagerCompat.from(context)
 
@@ -36,7 +40,7 @@ class ReminderNotifier @Inject constructor(
     }
 
     /** Posts the reminder with Done / Snooze / Skip actions that work without opening the app. */
-    fun show(status: TodayStatus, snoozes: Int) {
+    suspend fun show(status: TodayStatus, snoozes: Int) {
         if (!manager.areNotificationsEnabled()) return
         ensureChannel()
         val glass = status.settings.glassMl
@@ -44,7 +48,7 @@ class ReminderNotifier @Inject constructor(
         val message = MessagePacks.pick(status.mood, snoozes, pack = config.messages, sassy = config.isOn(Flag.SASSY_MESSAGES))
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_drop)
-            .setLargeIcon(avatar(status.mood))
+            .setLargeIcon(avatar(status.mood, collection.buddy.first()))
             .setContentTitle("Time for a glass of water!")
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
@@ -66,8 +70,9 @@ class ReminderNotifier @Inject constructor(
 
     override fun dismiss() = manager.cancel(NOTIFICATION_ID)
 
-    /** The artist's avatar from the admin panel if published, otherwise the built-in drawing. */
-    private fun avatar(mood: Mood): Bitmap {
+    /** The artist's avatar from the admin panel if published (Olli only for now), otherwise the drawing. */
+    private fun avatar(mood: Mood, buddy: Buddy): Bitmap {
+        if (buddy.slug != Buddy.OLLI.slug) return petBitmap(mood, AVATAR_PX, buddy)
         val slot = when (mood) {
             Mood.SLEEPY -> ArtSlots.AVATAR_SLEEPY
             Mood.THIRSTY, Mood.DUSTY, Mood.TIRED -> ArtSlots.AVATAR_THIRSTY

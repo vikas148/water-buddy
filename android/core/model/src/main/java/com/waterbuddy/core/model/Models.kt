@@ -47,3 +47,13 @@ data class UserSettings(
 enum class Mood { TIRED, HAPPY, FOOD_COMA, PLAYFUL, THIRSTY, DUSTY, PROUD, SLEEPY, CELEBRATING }
 
 enum class TimeOfDay { WAKE_UP, MORNING, AFTER_LUNCH, AFTERNOON, EVENING, NIGHT }
+
+/**
+ * The buddy living in the pond (and peeking, and in notifications). [slug] matches the
+ * server's catalog; [grownUp] is false while an evolving buddy (tadpole, duckling) is young.
+ */
+data class Buddy(val slug: String, val name: String, val grownUp: Boolean = true) {
+    companion object {
+        val OLLI = Buddy("olli", "Olli")
+    }
+}

@@ -108,21 +108,22 @@ fun PetPlayScreen(onBack: () -> Unit, viewModel: PetPlayViewModel = hiltViewMode
         else -> baseMood
     }
 
+    val name = LocalBuddy.current.name
     Box(Modifier.fillMaxSize()) {
         PondScene(Modifier.fillMaxSize(), waterTop = 0.74f, night = baseMood == Mood.SLEEPY)
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = WaterColors.Navy) }
             }
-            Text("Tap, pet, and play\nwith Olli!", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, color = WaterColors.Navy)
-            Text("Olli loves your attention 💙", style = MaterialTheme.typography.bodyMedium, color = WaterColors.Navy.copy(alpha = 0.8f))
+            Text("Tap, pet, and play\nwith $name!", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, color = WaterColors.Navy)
+            Text("$name loves your attention 💙", style = MaterialTheme.typography.bodyMedium, color = WaterColors.Navy.copy(alpha = 0.8f))
             Spacer(Modifier.weight(1f))
             Box(contentAlignment = Alignment.Center) {
                 PetView(
                     mood,
                     Modifier
                         .semantics {
-                            contentDescription = "Olli. Tap to pet."
+                            contentDescription = "$name. Tap to pet."
                             onClick { boop(Offset.Zero); true }
                         }
                         .pointerInput(Unit) { detectTapGestures { boop(it) } }
@@ -159,7 +160,7 @@ fun PetPlayScreen(onBack: () -> Unit, viewModel: PetPlayViewModel = hiltViewMode
             FrostedCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Rounded.Favorite, contentDescription = null, tint = WaterColors.Heart)
-                    Text(if (love >= 1f) "Olli feels so loved!" else "Olli feels loved", style = MaterialTheme.typography.titleSmall)
+                    Text(if (love >= 1f) "$name feels so loved!" else "$name feels loved", style = MaterialTheme.typography.titleSmall)
                 }
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(progress = { love }, modifier = Modifier.fillMaxWidth().height(10.dp), color = WaterColors.Heart)

@@ -1,5 +1,6 @@
 package com.waterbuddy
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,6 +24,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        viewModel.onLink(intent?.data)
         setContent {
             val appearance by viewModel.appearance.collectAsStateWithLifecycle()
             val mode = when (appearance) {
@@ -32,18 +34,25 @@ class MainActivity : ComponentActivity() {
             }
             val art by viewModel.art.collectAsStateWithLifecycle()
             val config by viewModel.config.collectAsStateWithLifecycle()
+            val buddy by viewModel.buddy.collectAsStateWithLifecycle()
             WaterBuddyTheme(mode) {
-                ProvideArt(art) {
+                ProvideArt(art, buddy) {
                     Surface {
                         if (BuildConfig.VERSION_CODE < config.minSupportedVersion) {
                             UpdateRequiredScreen()
                         } else {
                             val start by viewModel.start.collectAsStateWithLifecycle()
-                            start?.let { WaterBuddyNavHost(startDestination = it) }
+                            val invite by viewModel.inviteCode.collectAsStateWithLifecycle()
+                            start?.let { WaterBuddyNavHost(startDestination = it, inviteCode = invite, onInviteHandled = viewModel::inviteHandled) }
                         }
                     }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        viewModel.onLink(intent.data)
     }
 }

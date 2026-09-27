@@ -21,7 +21,14 @@ object ArtSlots {
     const val POND_WATER = "pond.default.water"
     const val POND_FRONT = "pond.default.front"
 
-    val ALL = setOf(OLLI_RIVE, AVATAR_THIRSTY, AVATAR_HAPPY, AVATAR_SLEEPY, POND_SKY, POND_FAR, POND_WATER, POND_FRONT)
+    /** Buddies from the collection that can get their own Rive file. */
+    val BUDDIES = listOf("froggy", "bunny", "kitten", "duckling", "axolotl", "koi")
+
+    /** The Rive slot for a buddy: Olli's own slot, or "buddy.<slug>.rive". */
+    fun buddyRive(slug: String) = if (slug == "olli") OLLI_RIVE else "buddy.$slug.rive"
+
+    val ALL = setOf(OLLI_RIVE, AVATAR_THIRSTY, AVATAR_HAPPY, AVATAR_SLEEPY, POND_SKY, POND_FAR, POND_WATER, POND_FRONT) +
+        BUDDIES.map { buddyRive(it) }
 }
 
 @Serializable

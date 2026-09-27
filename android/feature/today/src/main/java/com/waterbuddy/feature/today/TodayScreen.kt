@@ -77,6 +77,10 @@ import com.waterbuddy.core.model.Mood
 import com.waterbuddy.core.model.TimeOfDay
 import com.waterbuddy.core.mood.MessagePacks
 import com.waterbuddy.feature.pet.PetView
+import androidx.compose.foundation.shape.CircleShape
+import com.waterbuddy.feature.pet.LocalBuddy
+import com.waterbuddy.core.model.Buddy
+import com.waterbuddy.core.data.settings.Visit
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -98,6 +102,8 @@ fun TodayScreen(
 ) {
     val status by viewModel.status.collectAsStateWithLifecycle()
     val nextReminder by viewModel.nextReminder.collectAsStateWithLifecycle()
+    val visit by viewModel.visit.collectAsStateWithLifecycle()
+    val buddyName = LocalBuddy.current.name
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var celebrating by remember { mutableStateOf<DrinkLog?>(null) }
@@ -133,6 +139,7 @@ fun TodayScreen(
         HomeContent(
             status = current,
             nextReminder = nextReminder,
+            visit = visit,
             banner = banner,
             onDrink = viewModel::add,
             onSnooze = viewModel::snooze,
@@ -147,7 +154,7 @@ fun TodayScreen(
                 celebrating = null
                 scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
-                    val result = snackbar.showSnackbar("You're amazing! Olli is so happy 💙", actionLabel = "Undo", duration = SnackbarDuration.Short)
+                    val result = snackbar.showSnackbar("You're amazing! $buddyName is so happy 💙", actionLabel = "Undo", duration = SnackbarDuration.Short)
                     if (result == SnackbarResult.ActionPerformed) viewModel.remove(log)
                 }
             })
@@ -160,6 +167,7 @@ fun TodayScreen(
 private fun HomeContent(
     status: TodayStatus,
     nextReminder: LocalDateTime?,
+    visit: Visit?,
     banner: @Composable () -> Unit,
     onDrink: (Int) -> Unit,
     onSnooze: () -> Unit,
@@ -172,7 +180,7 @@ private fun HomeContent(
     var pickingAmount by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        PondHero(status, onBell)
+        PondHero(status, visit, onBell)
         Column(Modifier.padding(horizontal = 20.dp).offset(y = (-28).dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             PrimaryButton("Drink Water", onClick = { onDrink(glass) }, modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Rounded.Add)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -182,7 +190,7 @@ private fun HomeContent(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconTile("Snooze", Icons.Rounded.Snooze, WaterColors.Blue, onSnooze, Modifier.weight(1f))
                 IconTile("Skip", Icons.Rounded.SkipNext, WaterColors.Sun, onSkip, Modifier.weight(1f))
-                IconTile("Pet Olli", Icons.Rounded.Favorite, WaterColors.Heart, onPet, Modifier.weight(1f))
+                IconTile("Pet ${LocalBuddy.current.name}", Icons.Rounded.Favorite, WaterColors.Heart, onPet, Modifier.weight(1f))
             }
             Text(
                 nextReminder?.let { "Next reminder ${formatReminder(it)}" } ?: "No reminder scheduled",
@@ -219,7 +227,7 @@ private fun HomeContent(
 
 /** The pond scene with the greeting, the glasses ring and Olli floating at the water line. */
 @Composable
-private fun PondHero(status: TodayStatus, onBell: () -> Unit) {
+private fun PondHero(status: TodayStatus, visit: Visit?, onBell: () -> Unit) {
     val progress = status.totalMl.toFloat() / status.goalMl.coerceAtLeast(1)
     // Empty pond sits low; a full pond reaches up toward the ring.
     val waterTop = 0.88f - 0.24f * progress.coerceIn(0f, 1f)
@@ -237,7 +245,7 @@ private fun PondHero(status: TodayStatus, onBell: () -> Unit) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(greeting(status.timeOfDay), style = MaterialTheme.typography.headlineMedium, color = if (night) Color.White else WaterColors.Navy)
-                Text(subtitle(status), style = MaterialTheme.typography.bodyMedium, color = if (night) Color.White.copy(alpha = 0.85f) else WaterColors.Navy.copy(alpha = 0.75f))
+                Text(subtitle(status, LocalBuddy.current.name), style = MaterialTheme.typography.bodyMedium, color = if (night) Color.White.copy(alpha = 0.85f) else WaterColors.Navy.copy(alpha = 0.75f))
             }
             IconButton(onClick = onBell) {
                 Icon(Icons.Rounded.NotificationsNone, contentDescription = "Reminder settings", tint = if (night) Color.White else WaterColors.Navy)
@@ -271,6 +279,22 @@ private fun PondHero(status: TodayStatus, onBell: () -> Unit) {
             message,
             Modifier.offset(x = 170.dp, y = petTop - 6.dp).widthIn(max = 190.dp),
         )
+        // A friend's buddy came over after they nudged.
+        if (visit != null) {
+            val guestSize = 76.dp
+            Column(
+                Modifier.align(Alignment.TopEnd).offset(x = (-12).dp, y = surfaceY - guestSize * 0.62f - 26.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    "${visit.friendName} is visiting!",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = WaterColors.Navy,
+                    modifier = Modifier.background(Color.White.copy(alpha = 0.85f), CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+                PetView(Mood.PLAYFUL, size = guestSize, buddy = Buddy(visit.pet, visit.friendName))
+            }
+        }
         FrontWater(Modifier.fillMaxWidth().height(heroHeight - surfaceY + 2.dp).align(Alignment.BottomCenter), night)
         // Soft fade from the pond into the page instead of a hard edge.
         val page = MaterialTheme.colorScheme.background
@@ -375,10 +399,10 @@ private fun greeting(timeOfDay: TimeOfDay) = when (timeOfDay) {
     TimeOfDay.NIGHT -> "Good night!"
 }
 
-private fun subtitle(status: TodayStatus) = when {
-    status.mood == Mood.CELEBRATING || status.percent >= 100 -> "Goal reached! Olli is so proud 💙"
-    status.mood == Mood.SLEEPY -> "Olli is resting. See you in the morning."
-    status.behindSchedule -> "Olli's pond is getting low."
+private fun subtitle(status: TodayStatus, name: String) = when {
+    status.mood == Mood.CELEBRATING || status.percent >= 100 -> "Goal reached! $name is so proud 💙"
+    status.mood == Mood.SLEEPY -> "$name is resting. See you in the morning."
+    status.behindSchedule -> "$name's pond is getting low."
     else -> "Keep going, you're doing great! 💙"
 }
 

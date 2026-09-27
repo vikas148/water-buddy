@@ -12,7 +12,7 @@ import com.waterbuddy.settings.PeekSettingsScreen
 import com.waterbuddy.settings.RemindersEditScreen
 
 @Composable
-fun WaterBuddyNavHost(startDestination: String) {
+fun WaterBuddyNavHost(startDestination: String, inviteCode: String? = null, onInviteHandled: () -> Unit = {}) {
     val nav = rememberNavController()
     val back: () -> Unit = { nav.popBackStack() }
     NavHost(navController = nav, startDestination = startDestination) {
@@ -27,6 +27,8 @@ fun WaterBuddyNavHost(startDestination: String) {
                 onOpenGoal = { nav.navigate(Routes.GOAL) },
                 onOpenReminders = { nav.navigate(Routes.REMINDERS) },
                 onOpenPeek = { nav.navigate(Routes.PEEK) },
+                inviteCode = inviteCode,
+                onInviteHandled = onInviteHandled,
             )
         }
         composable(Routes.PET) { PetPlayScreen(onBack = back) }

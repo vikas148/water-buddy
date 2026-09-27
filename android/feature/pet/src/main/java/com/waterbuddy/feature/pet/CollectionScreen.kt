@@ -1,0 +1,285 @@
+package com.waterbuddy.feature.pet
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.waterbuddy.core.data.domain.ObserveHistory
+import com.waterbuddy.core.data.social.CollectionRepository
+import com.waterbuddy.core.data.social.problem
+import com.waterbuddy.core.designsystem.FrostedCard
+import com.waterbuddy.core.designsystem.PondScene
+import com.waterbuddy.core.designsystem.PrimaryButton
+import com.waterbuddy.core.designsystem.WaterColors
+import com.waterbuddy.core.model.Buddy
+import com.waterbuddy.core.model.Mood
+import com.waterbuddy.core.network.CollectionDto
+import com.waterbuddy.core.network.PetDto
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+@HiltViewModel
+class CollectionViewModel @Inject constructor(
+    private val repository: CollectionRepository,
+    history: ObserveHistory,
+) : ViewModel() {
+    val collection: StateFlow<CollectionDto?> = repository.collection
+    /** This phone's best streak; the server's may be higher (from another phone). */
+    val localBestStreak: StateFlow<Int> = history().map { it.bestStreak }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    private val _loading = MutableStateFlow(false)
+    val loading: StateFlow<Boolean> = _loading
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error
+    private val messages = Channel<String>(Channel.BUFFERED)
+    val snackbar: Flow<String> = messages.receiveAsFlow()
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            _loading.value = true
+            repository.refresh().onSuccess { _error.value = null }.onFailure { _error.value = it.problem.message }
+            _loading.value = false
+        }
+    }
+
+    fun adopt(pet: PetDto) {
+        viewModelScope.launch {
+            repository.adopt(pet.slug)
+                .onSuccess { messages.send("Welcome, ${pet.youngName ?: pet.name}! 🎉") }
+                .onFailure { messages.send(it.problem.message) }
+        }
+    }
+
+    fun activate(pet: PetDto) {
+        viewModelScope.launch {
+            repository.activate(pet.slug)
+                .onSuccess { messages.send("${pet.youngName ?: pet.name} moved into your pond!") }
+                .onFailure { messages.send(it.problem.message) }
+        }
+    }
+}
+
+private fun rarityColor(rarity: String) = when (rarity) {
+    "rare" -> Color(0xFF3F7FE0)
+    "epic" -> Color(0xFF8E6BD8)
+    "legendary" -> Color(0xFFFFA83D)
+    else -> Color(0xFF4CB782)
+}
+
+/** Earn Droplets by drinking; adopt new buddies with them; choose who lives in the pond. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CollectionScreen(viewModel: CollectionViewModel = hiltViewModel()) {
+    val collection by viewModel.collection.collectAsStateWithLifecycle()
+    val localBest by viewModel.localBestStreak.collectAsStateWithLifecycle()
+    val loading by viewModel.loading.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    var selected by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { viewModel.snackbar.collect { snackbar.showSnackbar(it) } }
+
+    val c = collection
+    val best = maxOf(localBest, c?.streak?.best ?: 0)
+    fun grownUp(p: PetDto) = p.evolvesAtStreak == null || best >= p.evolvesAtStreak!!
+
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        PondScene(Modifier.fillMaxWidth().height(260.dp), waterTop = 0.72f)
+        PullToRefreshBox(isRefreshing = loading, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.fillMaxSize().statusBarsPadding(),
+                contentPadding = PaddingValues(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(span = { GridItemSpan(2) }) {
+                    Column {
+                        Text("Collection", style = MaterialTheme.typography.headlineMedium, color = WaterColors.Navy)
+                        Text("Drink to earn Droplets, then adopt new buddies.", style = MaterialTheme.typography.bodyMedium, color = WaterColors.Navy.copy(alpha = 0.8f))
+                        Spacer(Modifier.height(48.dp))
+                        FrostedCard(Modifier.fillMaxWidth()) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(Icons.Rounded.WaterDrop, contentDescription = null, tint = WaterColors.Blue, modifier = Modifier.size(36.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("${c?.droplets ?: "–"} Droplets", style = MaterialTheme.typography.headlineSmall)
+                                    val r = c?.rules
+                                    Text(
+                                        if (r != null) "1 for every glass (up to ${r.maxPerDay} a day), +${r.goalBonus} when you reach your goal." else "Earned by drinking water.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = WaterColors.Sun, modifier = Modifier.size(18.dp))
+                                Text(" Best streak: $best ${if (best == 1) "day" else "days"}", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp)) }
+                    }
+                }
+                items(c?.pets.orEmpty(), key = { it.slug }) { pet ->
+                    BuddyCard(pet, active = c?.active == pet.slug, grownUp = grownUp(pet), onClick = { selected = pet.slug })
+                }
+            }
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+    }
+
+    val pet = c?.pets?.firstOrNull { it.slug == selected }
+    if (pet != null && c != null) {
+        // Fully open, so the Adopt button is never hidden below the fold.
+        ModalBottomSheet(onDismissRequest = { selected = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            BuddySheet(
+                pet = pet,
+                grownUp = grownUp(pet),
+                best = best,
+                droplets = c.droplets,
+                active = c.active == pet.slug,
+                onAdopt = { viewModel.adopt(pet) },
+                onActivate = { viewModel.activate(pet); selected = null },
+            )
+        }
+    }
+}
+
+private fun displayName(p: PetDto, grownUp: Boolean) = if (grownUp) p.name else p.youngName ?: p.name
+
+@Composable
+private fun BuddyCard(pet: PetDto, active: Boolean, grownUp: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        Modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
+            .then(if (active) Modifier.border(2.dp, WaterColors.Blue, shape) else Modifier)
+            .clickable(role = Role.Button, onClickLabel = "Open ${pet.name}", onClick = onClick)
+            .padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(Modifier.size(96.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFFDDF1FB)), contentAlignment = Alignment.Center) {
+            PetView(
+                if (pet.owned) Mood.HAPPY else Mood.SLEEPY,
+                size = 88.dp,
+                animated = false,
+                // Unowned evolving buddies show as you'd adopt them: young.
+                buddy = Buddy(pet.slug, pet.name, grownUp = if (pet.owned) grownUp else pet.evolvesAtStreak == null),
+            )
+        }
+        Text(displayName(pet, pet.owned && grownUp), style = MaterialTheme.typography.titleSmall)
+        Text(
+            when {
+                active -> "In your pond"
+                pet.owned -> "Yours"
+                pet.premiumOnly -> "Premium"
+                else -> "${pet.price} Droplets"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = if (active) WaterColors.Blue else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            pet.rarity.replaceFirstChar { it.uppercase() },
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(rarityColor(pet.rarity)).padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun BuddySheet(pet: PetDto, grownUp: Boolean, best: Int, droplets: Int, active: Boolean, onAdopt: () -> Unit, onActivate: () -> Unit) {
+    val shownGrown = if (pet.owned) grownUp else pet.evolvesAtStreak == null
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        PetView(Mood.HAPPY, size = 128.dp, buddy = Buddy(pet.slug, pet.name, grownUp = shownGrown))
+        Text(displayName(pet, shownGrown), style = MaterialTheme.typography.headlineSmall)
+        Text(pet.description, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        pet.evolvesAtStreak?.let { days ->
+            FrostedCard(Modifier.fillMaxWidth()) {
+                Text(
+                    if (pet.owned && grownUp) "All grown up! 🎉"
+                    else "Grows up at a $days-day streak. Your best streak so far: $best ${if (best == 1) "day" else "days"}.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        when {
+            active -> Text("Living in your pond 💙", style = MaterialTheme.typography.titleMedium, color = WaterColors.Blue)
+            pet.owned -> PrimaryButton("Move into my pond", onClick = onActivate, modifier = Modifier.fillMaxWidth())
+            pet.premiumOnly -> Text("Comes with Premium", style = MaterialTheme.typography.titleMedium)
+            else -> {
+                val short = pet.price - droplets
+                PrimaryButton(
+                    if (short > 0) "$short more Droplets needed" else "Adopt for ${pet.price} Droplets",
+                    onClick = onAdopt,
+                    enabled = short <= 0,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}

@@ -11,6 +11,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.waterbuddy.core.data.art.ArtSyncWorker
 import com.waterbuddy.core.data.config.ConfigSyncWorker
+import com.waterbuddy.core.data.social.AccountSyncWorker
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Duration
 import javax.inject.Inject
@@ -35,8 +36,27 @@ class SyncScheduler @Inject constructor(@ApplicationContext private val context:
         workManager.enqueueUniqueWork(ONE_TIME, ExistingWorkPolicy.KEEP, request)
     }
 
+    /** Profile and push token to the server; a short delay batches several settings changes. */
+    fun requestAccountSync(delay: Duration = Duration.ofSeconds(5)) {
+        workManager.enqueueUniqueWork(
+            ACCOUNT,
+            ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<AccountSyncWorker>()
+                .setConstraints(online)
+                .setInitialDelay(delay)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, Duration.ofSeconds(30))
+                .build(),
+        )
+    }
+
     /** Random 0-5 min delay spreads the morning rush; the periodic jobs are a backstop. */
     fun onAppStart() {
+        requestAccountSync(Duration.ofSeconds(Random.nextLong(0, 30)))
+        workManager.enqueueUniquePeriodicWork(
+            ACCOUNT_PERIODIC,
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<AccountSyncWorker>(Duration.ofHours(24)).setConstraints(online).build(),
+        )
         requestSync(Duration.ofSeconds(Random.nextLong(0, MAX_START_JITTER_S)))
         workManager.enqueueUniquePeriodicWork(
             PERIODIC,
@@ -78,6 +98,8 @@ class SyncScheduler @Inject constructor(@ApplicationContext private val context:
         const val PERIODIC = "log-sync-periodic"
         const val ART = "art-sync"
         const val CONFIG = "config-sync"
+        const val ACCOUNT = "account-sync"
+        const val ACCOUNT_PERIODIC = "account-sync-periodic"
         const val CONFIG_PERIODIC = "config-sync-periodic"
         const val ART_PERIODIC = "art-sync-periodic"
         val AFTER_LOG_DELAY: Duration = Duration.ofMinutes(2)

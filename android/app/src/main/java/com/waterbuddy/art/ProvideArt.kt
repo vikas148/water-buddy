@@ -12,20 +12,23 @@ import com.waterbuddy.core.data.art.ArtSlots
 import com.waterbuddy.core.data.art.LocalArt
 import com.waterbuddy.core.designsystem.LocalPondLayers
 import com.waterbuddy.core.designsystem.PondLayers
-import com.waterbuddy.feature.pet.LocalPetRive
+import com.waterbuddy.core.model.Buddy
+import com.waterbuddy.feature.pet.LocalBuddy
+import com.waterbuddy.feature.pet.LocalBuddyRive
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Makes art published from the admin panel available to every screen below it. */
+/** Makes art published from the admin panel, and the active buddy, available to every screen below it. */
 @Composable
-fun ProvideArt(art: LocalArt, content: @Composable () -> Unit) {
+fun ProvideArt(art: LocalArt, buddy: Buddy, content: @Composable () -> Unit) {
     val screenWidth = LocalContext.current.resources.displayMetrics.widthPixels
     val pond by produceState<PondLayers?>(initialValue = null, art) {
         value = withContext(Dispatchers.IO) { loadPond(art, screenWidth) }
     }
     CompositionLocalProvider(
-        LocalPetRive provides art.file(ArtSlots.OLLI_RIVE),
+        LocalBuddyRive provides { slug -> art.file(ArtSlots.buddyRive(slug)) },
+        LocalBuddy provides buddy,
         LocalPondLayers provides pond,
         content = content,
     )

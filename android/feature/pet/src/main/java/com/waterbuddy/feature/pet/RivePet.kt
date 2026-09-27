@@ -16,12 +16,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.rive.runtime.kotlin.RiveAnimationView
 import app.rive.runtime.kotlin.core.Fit
+import com.waterbuddy.core.model.Buddy
 import com.waterbuddy.core.model.Mood
 import java.io.File
 import kotlinx.coroutines.delay
 
-/** The Olli .riv published from the admin panel, or null to use the built-in drawing. */
-val LocalPetRive = staticCompositionLocalOf<File?> { null }
+/**
+ * The Rive file published from the admin panel for a buddy (by slug), or null to use the
+ * drawing built into the app.
+ */
+val LocalBuddyRive = staticCompositionLocalOf<(String) -> File?> { { null } }
 
 @Volatile
 private var riveReady = false
@@ -72,6 +76,7 @@ private const val STILL_AFTER_MS = 600L
 internal fun RivePet(
     file: File,
     mood: Mood,
+    buddy: Buddy,
     modifier: Modifier,
     size: Dp,
     animated: Boolean,
@@ -131,6 +136,8 @@ internal fun RivePet(
             if (hasStateMachine) {
                 runCatching { v.setNumberState(STATE_MACHINE, "mood", mood.riveValue.toFloat()) }
                     .onFailure { Log.w(TAG, "State machine has no \"mood\" input", it) }
+                // Only evolving buddies (tadpole to frog) have this input.
+                runCatching { v.setBooleanState(STATE_MACHINE, "grownUp", buddy.grownUp) }
             }
         },
     )

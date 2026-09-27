@@ -62,7 +62,10 @@ import com.waterbuddy.core.model.OverlayMode
 import com.waterbuddy.core.model.PeekEdge
 import com.waterbuddy.core.model.PeekSize
 import com.waterbuddy.core.mood.MessagePacks
-import com.waterbuddy.feature.pet.LocalPetRive
+import com.waterbuddy.core.data.social.CollectionRepository
+import com.waterbuddy.core.model.Buddy
+import com.waterbuddy.feature.pet.LocalBuddy
+import com.waterbuddy.feature.pet.LocalBuddyRive
 import com.waterbuddy.feature.pet.PetReaction
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.Duration
@@ -99,6 +102,7 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
     @Inject lateinit var reminders: ReminderRescheduler
     @Inject lateinit var alerts: ReminderAlerts
     @Inject lateinit var config: ConfigRepository
+    @Inject lateinit var collection: CollectionRepository
 
     private val savedStateController = SavedStateRegistryController.create(this)
     override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
@@ -373,13 +377,17 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
                 val a by appearance.collectAsState()
                 val snooze by snoozeMinutes.collectAsState()
                 val art by artRepository.art.collectAsState()
+                val buddy by collection.buddy.collectAsState(initial = Buddy.OLLI)
                 val theme = when (a) {
                     Appearance.SYSTEM -> ThemeMode.SYSTEM
                     Appearance.LIGHT -> ThemeMode.LIGHT
                     Appearance.DARK -> ThemeMode.DARK
                 }
                 WaterBuddyTheme(theme) {
-                    CompositionLocalProvider(LocalPetRive provides art.file(ArtSlots.OLLI_RIVE)) {
+                    CompositionLocalProvider(
+                        LocalBuddyRive provides { slug -> art.file(ArtSlots.buddyRive(slug)) },
+                        LocalBuddy provides buddy,
+                    ) {
                         l?.let { PeekContent(s, it, e, m, glass, snooze, petSize.petDp.dp, r, actions) }
                     }
                 }

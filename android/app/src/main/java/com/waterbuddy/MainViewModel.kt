@@ -6,6 +6,8 @@ import com.waterbuddy.core.data.art.ArtRepository
 import com.waterbuddy.core.data.art.LocalArt
 import com.waterbuddy.core.data.config.ConfigRepository
 import com.waterbuddy.core.data.config.RemoteConfig
+import com.waterbuddy.core.data.social.CollectionRepository
+import com.waterbuddy.core.model.Buddy
 import com.waterbuddy.core.data.domain.PeekController
 import com.waterbuddy.core.data.domain.ReminderRescheduler
 import com.waterbuddy.core.data.settings.SettingsRepository
@@ -25,13 +27,31 @@ class MainViewModel @Inject constructor(
     peek: PeekController,
     artRepository: ArtRepository,
     configRepository: ConfigRepository,
+    collection: CollectionRepository,
 ) : ViewModel() {
+
+    /** The buddy living in the pond (Olli until another is chosen in the collection). */
+    val buddy: StateFlow<Buddy> = collection.buddy.stateIn(viewModelScope, SharingStarted.Eagerly, Buddy.OLLI)
 
     /** Flags and settings from the admin panel (built-in values until fetched). */
     val config: StateFlow<RemoteConfig> = configRepository.config
 
     /** Art published from the admin panel (empty until downloaded). */
     val art: StateFlow<LocalArt> = artRepository.art
+
+    /** A friend code from an invite link, until the Friends tab has taken it. */
+    private val _inviteCode = MutableStateFlow<String?>(null)
+    val inviteCode: StateFlow<String?> = _inviteCode
+
+    fun onLink(uri: android.net.Uri?) {
+        if (uri?.scheme == "waterbuddy" && uri.host == "friend") {
+            uri.lastPathSegment?.uppercase()?.filter { it.isLetterOrDigit() }?.takeIf { it.length in 6..10 }?.let { _inviteCode.value = it }
+        }
+    }
+
+    fun inviteHandled() {
+        _inviteCode.value = null
+    }
 
     /** Null while loading; then the route to open first. */
     private val _start = MutableStateFlow<String?>(null)

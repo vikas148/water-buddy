@@ -40,7 +40,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.waterbuddy.core.designsystem.FrostedCard
 import com.waterbuddy.core.designsystem.PondScene
 import com.waterbuddy.core.model.Mood
+import androidx.compose.runtime.LaunchedEffect
+import com.waterbuddy.core.data.config.Flag
+import com.waterbuddy.feature.pet.CollectionScreen
 import com.waterbuddy.feature.pet.PetView
+import com.waterbuddy.feature.social.FriendsScreen
 import com.waterbuddy.feature.today.TodayScreen
 import com.waterbuddy.feature.today.stats.StatsScreen
 import com.waterbuddy.config.MaintenanceStrip
@@ -62,11 +66,20 @@ fun MainShell(
     onOpenGoal: () -> Unit,
     onOpenReminders: () -> Unit,
     onOpenPeek: () -> Unit,
+    inviteCode: String? = null,
+    onInviteHandled: () -> Unit = {},
     configViewModel: RemoteConfigViewModel = hiltViewModel(),
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     val config by configViewModel.config.collectAsStateWithLifecycle()
     val maintenance = config.maintenanceMessage
+    val friendsOn = config.isOn(Flag.FRIENDS)
+    // An invite link opens Friends with the code filled in.
+    LaunchedEffect(inviteCode, friendsOn) {
+        if (inviteCode != null) {
+            if (friendsOn) tab = Tab.FRIENDS else onInviteHandled()
+        }
+    }
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
@@ -89,16 +102,25 @@ fun MainShell(
                 when (tab) {
                     Tab.HOME -> TodayScreen(banner = { ReminderHealthBanner() }, onOpenPet = onOpenPet, onOpenReminders = onOpenReminders)
                     Tab.STATS -> StatsScreen()
-                    Tab.FRIENDS -> ComingSoon(
-                        title = "Friends are coming soon",
-                        body = "Add friends by code, send gentle nudges, and share a pond that stays full only when you both drink.",
-                        icon = Icons.Rounded.People,
-                    )
-                    Tab.COLLECTION -> ComingSoon(
-                        title = "Collection is coming soon",
-                        body = "Earn Droplets for every glass, adopt new water buddies like Froggy and Luna, and decorate your pond.",
-                        icon = Icons.AutoMirrored.Rounded.ListAlt,
-                    )
+                    // Both are switched on from the admin panel (Feature launches).
+                    Tab.FRIENDS -> if (friendsOn) {
+                        FriendsScreen(inviteCode = inviteCode, onInviteHandled = onInviteHandled)
+                    } else {
+                        ComingSoon(
+                            title = "Friends are coming soon",
+                            body = "Add friends by code, send gentle nudges, and see how everyone's day is going.",
+                            icon = Icons.Rounded.People,
+                        )
+                    }
+                    Tab.COLLECTION -> if (config.isOn(Flag.COLLECTION)) {
+                        CollectionScreen()
+                    } else {
+                        ComingSoon(
+                            title = "Collection is coming soon",
+                            body = "Earn Droplets for every glass and adopt new water buddies like Froggy and Ducky.",
+                            icon = Icons.AutoMirrored.Rounded.ListAlt,
+                        )
+                    }
                     Tab.MORE -> MoreScreen(onOpenGoal = onOpenGoal, onOpenReminders = onOpenReminders, onOpenPeek = onOpenPeek, onOpenPet = onOpenPet)
                 }
             }

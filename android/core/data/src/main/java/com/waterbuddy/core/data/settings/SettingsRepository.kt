@@ -88,6 +88,59 @@ class SettingsRepository @Inject constructor(
         store.edit { it[REGISTERED_TZ] = tz }
     }
 
+    /** The name friends see; null until the user picks one in Friends. */
+    val displayName: Flow<String?> = store.data.map { it[DISPLAY_NAME] }
+
+    suspend fun setDisplayName(name: String) {
+        store.edit { it[DISPLAY_NAME] = name }
+    }
+
+    /** What was last sent to PATCH /v1/me and POST /v1/devices, so unchanged values aren't re-sent. */
+    val sentProfile: Flow<String?> = store.data.map { it[SENT_PROFILE] }
+
+    suspend fun setSentProfile(value: String) {
+        store.edit { it[SENT_PROFILE] = value }
+    }
+
+    val sentPushToken: Flow<String?> = store.data.map { it[SENT_PUSH_TOKEN] }
+
+    suspend fun setSentPushToken(value: String) {
+        store.edit { it[SENT_PUSH_TOKEN] = value }
+    }
+
+    /** The buddy in the pond, remembered so every screen (and the overlay) shows it offline too. */
+    val activeBuddy: Flow<ActiveBuddy> = store.data.map {
+        ActiveBuddy(
+            slug = it[BUDDY_SLUG] ?: "olli",
+            name = it[BUDDY_NAME] ?: "Olli",
+            youngName = it[BUDDY_YOUNG_NAME],
+            evolvesAtStreak = it[BUDDY_EVOLVES_AT],
+        )
+    }
+
+    suspend fun setActiveBuddy(b: ActiveBuddy) {
+        store.edit { p ->
+            p[BUDDY_SLUG] = b.slug
+            p[BUDDY_NAME] = b.name
+            b.youngName?.let { p[BUDDY_YOUNG_NAME] = it } ?: p.remove(BUDDY_YOUNG_NAME)
+            b.evolvesAtStreak?.let { p[BUDDY_EVOLVES_AT] = it } ?: p.remove(BUDDY_EVOLVES_AT)
+        }
+    }
+
+    /** A friend's buddy visiting the pond after they nudged. */
+    val visit: Flow<Visit?> = store.data.map { p ->
+        val at = p[VISIT_AT] ?: return@map null
+        Visit(p[VISIT_NAME] ?: "A friend", p[VISIT_PET] ?: "olli", at)
+    }
+
+    suspend fun setVisit(v: Visit) {
+        store.edit { p ->
+            p[VISIT_NAME] = v.friendName
+            p[VISIT_PET] = v.pet
+            p[VISIT_AT] = v.atEpochMs
+        }
+    }
+
     private fun Preferences.toSettings(): UserSettings? {
         val wake = this[WAKE] ?: return null
         val sleep = this[SLEEP] ?: return null
@@ -123,5 +176,21 @@ class SettingsRepository @Inject constructor(
         val REGISTERED_TZ = stringPreferencesKey("registered_tz")
         val APPEARANCE = stringPreferencesKey("appearance")
         val NEXT_REMINDER = longPreferencesKey("next_reminder_at")
+        val DISPLAY_NAME = stringPreferencesKey("display_name")
+        val SENT_PROFILE = stringPreferencesKey("sent_profile")
+        val SENT_PUSH_TOKEN = stringPreferencesKey("sent_push_token")
+        val BUDDY_SLUG = stringPreferencesKey("buddy_slug")
+        val BUDDY_NAME = stringPreferencesKey("buddy_name")
+        val BUDDY_YOUNG_NAME = stringPreferencesKey("buddy_young_name")
+        val BUDDY_EVOLVES_AT = intPreferencesKey("buddy_evolves_at")
+        val VISIT_NAME = stringPreferencesKey("visit_name")
+        val VISIT_PET = stringPreferencesKey("visit_pet")
+        val VISIT_AT = longPreferencesKey("visit_at")
     }
 }
+
+/** The active buddy as last known from the collection; see [com.waterbuddy.core.data.social.CollectionRepository]. */
+data class ActiveBuddy(val slug: String, val name: String, val youngName: String? = null, val evolvesAtStreak: Int? = null)
+
+/** A friend's buddy that came over after they nudged. */
+data class Visit(val friendName: String, val pet: String, val atEpochMs: Long)

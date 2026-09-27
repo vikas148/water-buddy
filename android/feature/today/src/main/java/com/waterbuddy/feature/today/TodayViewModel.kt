@@ -7,6 +7,7 @@ import com.waterbuddy.core.data.domain.ObserveTodayStatus
 import com.waterbuddy.core.data.domain.ReminderRescheduler
 import com.waterbuddy.core.data.domain.TodayStatus
 import com.waterbuddy.core.data.settings.SettingsRepository
+import com.waterbuddy.core.data.settings.Visit
 import com.waterbuddy.core.model.DrinkLog
 import com.waterbuddy.core.model.LogSource
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -44,6 +45,11 @@ class TodayViewModel @Inject constructor(
         .map { ms -> ms?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), clock.zone) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** A friend's buddy visiting after they nudged, for a few hours. */
+    val visit: StateFlow<Visit?> = settings.visit
+        .map { v -> v?.takeIf { System.currentTimeMillis() - it.atEpochMs < VISIT_MS } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     private val _events = Channel<TodayEvent>(Channel.BUFFERED)
     val events: Flow<TodayEvent> = _events.receiveAsFlow()
 
@@ -72,5 +78,6 @@ class TodayViewModel @Inject constructor(
 
     private companion object {
         const val SNOOZE_MINUTES = 30L
+        const val VISIT_MS = 6 * 60 * 60 * 1000L
     }
 }

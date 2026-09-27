@@ -6,7 +6,9 @@ import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.Path
 
 /** Mirrors backend /v1 routes. The Firebase ID token is attached by [AuthInterceptor]. */
 interface WaterBuddyApi {
@@ -24,7 +26,85 @@ interface WaterBuddyApi {
 
     /** Deletes the account and all its data (Google Play's account deletion rule). */
     @DELETE("v1/me") suspend fun deleteAccount()
+
+    /** Name, goal and day times, so friends see progress and nudges respect quiet hours. */
+    @PATCH("v1/me") suspend fun updateProfile(@Body body: ProfileDto)
+
+    @POST("v1/devices") suspend fun registerDevice(@Body body: DeviceDto)
+
+    @GET("v1/friends") suspend fun friends(): List<FriendDto>
+    @GET("v1/friends/me") suspend fun friendMe(): FriendMeDto
+    @POST("v1/friends") suspend fun addFriend(@Body body: AddFriendDto): FriendDto
+    @DELETE("v1/friends/{id}") suspend fun removeFriend(@Path("id") id: String)
+    @POST("v1/friends/{id}/block") suspend fun blockFriend(@Path("id") id: String)
+    @POST("v1/friends/{id}/report") suspend fun reportFriend(@Path("id") id: String, @Body body: ReportDto)
+    @POST("v1/friends/{id}/nudge") suspend fun nudge(@Path("id") id: String): NudgeResultDto
+
+    @GET("v1/pets") suspend fun collection(): CollectionDto
+    @POST("v1/pets/{slug}/adopt") suspend fun adopt(@Path("slug") slug: String): CollectionDto
+    @POST("v1/pets/{slug}/activate") suspend fun activate(@Path("slug") slug: String): CollectionDto
 }
+
+/** Only the fields that are set are changed. */
+@Serializable
+data class ProfileDto(
+    val name: String? = null,
+    val tz: String? = null,
+    val goalMl: Int? = null,
+    val wakeTime: String? = null,
+    val sleepTime: String? = null,
+    val weightKg: Double? = null,
+    val activity: String? = null,
+    val overlayMode: String? = null,
+)
+
+@Serializable data class DeviceDto(val token: String, val appVersion: String? = null, val osVersion: String? = null)
+
+@Serializable
+data class FriendDto(
+    val id: String,
+    val name: String,
+    val pet: String = "olli",
+    val todayMl: Int = 0,
+    val goalMl: Int = 2000,
+    val percent: Int = 0,
+    /** ISO time; null when a nudge can be sent now. */
+    val canNudgeAt: String? = null,
+    val nudgedMeAt: String? = null,
+)
+
+@Serializable data class FriendMeDto(val code: String, val name: String? = null)
+@Serializable data class AddFriendDto(val code: String)
+@Serializable data class ReportDto(val reason: String, val details: String? = null, val block: Boolean = false)
+@Serializable data class NudgeResultDto(val sent: Boolean, val delivered: Boolean = false)
+
+/** Error bodies from the API: a readable message, and for 429 how long to wait. */
+@Serializable data class ApiErrorDto(val message: String? = null, val retryAfterSeconds: Int? = null)
+
+@Serializable data class StreakDto(val current: Int = 0, val best: Int = 0)
+@Serializable data class DropletRulesDto(val mlPerDroplet: Int = 250, val maxPerDay: Int = 12, val goalBonus: Int = 5)
+
+@Serializable
+data class PetDto(
+    val slug: String,
+    val name: String,
+    val youngName: String? = null,
+    val description: String = "",
+    val rarity: String = "common",
+    val price: Int = 0,
+    val premiumOnly: Boolean = false,
+    val evolvesAtStreak: Int? = null,
+    val owned: Boolean = false,
+)
+
+@Serializable
+data class CollectionDto(
+    val droplets: Int = 0,
+    val rules: DropletRulesDto = DropletRulesDto(),
+    val streak: StreakDto = StreakDto(),
+    val active: String = "olli",
+    val pets: List<PetDto> = emptyList(),
+)
 
 @Serializable
 data class LineDto(val text: String, val weight: Int = 1)

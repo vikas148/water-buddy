@@ -112,6 +112,18 @@ private class FakeApi : WaterBuddyApi {
     override suspend fun createSession(body: SessionRequest) = SessionResponse("user")
     override suspend fun config(etag: String?, appVersion: Int, country: String?, language: String) = throw NotImplementedError()
     override suspend fun deleteAccount() = throw NotImplementedError()
+    override suspend fun updateProfile(body: com.waterbuddy.core.network.ProfileDto) = throw NotImplementedError()
+    override suspend fun registerDevice(body: com.waterbuddy.core.network.DeviceDto) = throw NotImplementedError()
+    override suspend fun friends() = throw NotImplementedError()
+    override suspend fun friendMe() = throw NotImplementedError()
+    override suspend fun addFriend(body: com.waterbuddy.core.network.AddFriendDto) = throw NotImplementedError()
+    override suspend fun removeFriend(id: String) = throw NotImplementedError()
+    override suspend fun blockFriend(id: String) = throw NotImplementedError()
+    override suspend fun reportFriend(id: String, body: com.waterbuddy.core.network.ReportDto) = throw NotImplementedError()
+    override suspend fun nudge(id: String) = throw NotImplementedError()
+    override suspend fun collection() = throw NotImplementedError()
+    override suspend fun adopt(slug: String) = throw NotImplementedError()
+    override suspend fun activate(slug: String) = throw NotImplementedError()
 }
 
 /** In-memory stand-in with the same semantics as the Room queries. */

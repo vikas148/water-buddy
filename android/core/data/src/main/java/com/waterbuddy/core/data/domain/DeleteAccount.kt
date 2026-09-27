@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.work.WorkManager
 import com.waterbuddy.core.data.config.ConfigRepository
 import com.waterbuddy.core.data.db.WaterBuddyDatabase
+import com.waterbuddy.core.data.social.CollectionRepository
+import com.waterbuddy.core.data.social.FriendsRepository
 import com.waterbuddy.core.network.AuthSession
 import com.waterbuddy.core.network.WaterBuddyApi
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -29,6 +31,8 @@ class DeleteAccount @Inject constructor(
     private val reminders: ReminderRescheduler,
     private val alerts: ReminderAlerts,
     private val peek: PeekController,
+    private val collection: CollectionRepository,
+    private val friends: FriendsRepository,
 ) {
     suspend operator fun invoke() {
         api.deleteAccount()
@@ -38,6 +42,8 @@ class DeleteAccount @Inject constructor(
         }
         preferences.edit { it.clear() }
         config.clear()
+        collection.clear()
+        friends.clear()
         session.signOut()
         // With no settings left these cancel the pending reminder and stop the peeking pet.
         alerts.dismiss()

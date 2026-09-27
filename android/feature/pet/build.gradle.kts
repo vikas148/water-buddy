@@ -30,6 +30,7 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
     implementation(project(":core:model"))
     implementation(project(":core:data"))
+    implementation(project(":core:network"))
     implementation(project(":core:mood"))
     implementation(libs.rive.android)
     testImplementation(libs.junit)

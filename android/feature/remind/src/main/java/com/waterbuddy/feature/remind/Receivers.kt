@@ -60,9 +60,11 @@ class NotificationActionReceiver : BroadcastReceiver() {
     @Inject lateinit var scheduler: ReminderScheduler
     @Inject lateinit var peek: PeekController
     @Inject lateinit var config: ConfigRepository
+    @Inject lateinit var nudges: NudgeNotifier
 
     override fun onReceive(context: Context, intent: Intent) = launchAsync {
         notifier.dismiss()
+        nudges.dismiss()
         peek.onReminderHandled()
         when (intent.action) {
             ACTION_DONE -> {

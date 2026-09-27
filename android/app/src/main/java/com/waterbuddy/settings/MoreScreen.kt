@@ -69,6 +69,7 @@ import com.waterbuddy.core.model.Mood
 import com.waterbuddy.core.model.OverlayMode
 import com.waterbuddy.core.model.UserSettings
 import com.waterbuddy.core.mood.GoalCalculator
+import com.waterbuddy.feature.pet.LocalBuddy
 import com.waterbuddy.feature.pet.PetView
 import com.waterbuddy.feature.remind.BatteryOptimizationGuide
 import com.waterbuddy.feature.today.stats.Achievements
@@ -202,7 +203,7 @@ fun MoreScreen(
                 runCatching { context.startActivity(BatteryOptimizationGuide.notificationSettingsIntent(context)) }
             })
             Divider()
-            SettingRow(Icons.Rounded.Pets, Color(0xFF8E6BD8), "Play with Olli", "", onOpenPet)
+            SettingRow(Icons.Rounded.Pets, Color(0xFF8E6BD8), "Play with ${LocalBuddy.current.name}", "", onOpenPet)
         }
 
         FrostedCard(Modifier.fillMaxWidth()) {
@@ -246,7 +247,7 @@ private fun ProfileCard(history: History?, onOpenPet: () -> Unit) {
                 PetView(Mood.HAPPY, size = 60.dp, animated = false)
             }
             Column(Modifier.weight(1f)) {
-                Text("Olli", style = MaterialTheme.typography.titleLarge)
+                Text(LocalBuddy.current.name, style = MaterialTheme.typography.titleLarge)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = WaterColors.Sun, modifier = Modifier.size(18.dp))
                     Text(" $streak-day streak", style = MaterialTheme.typography.bodyMedium)
