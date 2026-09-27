@@ -1,4 +1,4 @@
-import { API_URL, auth } from './auth';
+import { API_URL, firebaseAuth } from './auth';
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) {
@@ -8,7 +8,7 @@ export class ApiError extends Error {
 
 /** Calls /admin/* with the signed-in admin's Firebase ID token. */
 export async function adminFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const user = auth.currentUser;
+  const user = firebaseAuth().currentUser;
   if (!user) throw new ApiError(401, 'Not signed in');
   const res = await fetch(`${API_URL}/admin${path}`, {
     ...init,
