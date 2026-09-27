@@ -8,6 +8,9 @@ plugins {
     alias(libs.plugins.firebase.crashlytics)
 }
 
+/** A Gradle property (-Pname=...) or environment variable, for values CI injects. */
+fun setting(name: String): String? = providers.gradleProperty(name).orNull ?: System.getenv(name)
+
 android {
     namespace = "com.waterbuddy"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -16,8 +19,21 @@ android {
         applicationId = "com.waterbuddy"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI sets a growing number for each Play upload; the admin panel's "minimum version" compares against it.
+        versionCode = setting("WB_VERSION_CODE")?.toInt() ?: 1
+        versionName = setting("WB_VERSION_NAME") ?: "0.1.0"
+    }
+    signingConfigs {
+        // The upload key, from CI secrets (see infra/README.md). Never committed.
+        val keystore = setting("WB_KEYSTORE_FILE")
+        if (keystore != null) {
+            create("upload") {
+                storeFile = file(keystore)
+                storePassword = setting("WB_KEYSTORE_PASSWORD")
+                keyAlias = setting("WB_KEY_ALIAS")
+                keyPassword = setting("WB_KEY_PASSWORD")
+            }
+        }
     }
     buildTypes {
         debug {
@@ -25,11 +41,21 @@ android {
             buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8080/\"")
         }
         release {
-            // TODO: point at the Cloud Run URL once the API is deployed.
-            buildConfigField("String", "API_BASE_URL", "\"https://api.waterbuddy.app/\"")
+            // The deployed API (Cloud Run URL or custom domain), set in CI.
+            buildConfigField("String", "API_BASE_URL", "\"${setting("WB_API_URL") ?: "https://api.waterbuddy.app/"}\"")
+            // Without the upload key (local test builds) fall back to the debug key; Play rejects those.
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        // The release build (shrunk by R8) talking to a local or test server over plain HTTP,
+        // to catch shrinking problems before they reach Play. Debug-signed; never uploaded.
+        create("qa") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("String", "API_BASE_URL", "\"${setting("WB_QA_API_URL") ?: "http://10.0.2.2:8080/"}\"")
         }
     }
     compileOptions {

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -58,6 +59,7 @@ import com.waterbuddy.core.data.config.Flag
 import com.waterbuddy.core.data.config.RemoteConfig
 import com.waterbuddy.core.data.domain.DeleteAccount
 import com.waterbuddy.core.data.domain.History
+import com.waterbuddy.core.network.AuthSession
 import com.waterbuddy.core.data.domain.ObserveHistory
 import com.waterbuddy.core.data.settings.SettingsRepository
 import com.waterbuddy.core.designsystem.FrostedCard
@@ -90,7 +92,11 @@ class MoreViewModel @Inject constructor(
     observeHistory: ObserveHistory,
     configRepository: ConfigRepository,
     private val deleteAccount: DeleteAccount,
+    session: AuthSession,
 ) : ViewModel() {
+    /** Firebase UID; support can search for it in the admin panel. */
+    val supportId: String? = session.uid
+
     val config: StateFlow<RemoteConfig> = configRepository.config
 
     sealed interface Deletion {
@@ -216,13 +222,17 @@ fun MoreScreen(
 
         DeleteAccountSection(deletion, onDelete = viewModel::deleteAccount, onDismissError = viewModel::dismissDeletionError)
 
-        Text(
-            "Water Buddy ${BuildConfig.VERSION_NAME}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        // Selectable, so people can copy the Support ID into an email.
+        SelectionContainer {
+            Text(
+                "Water Buddy ${BuildConfig.VERSION_NAME}" + (viewModel.supportId?.let { "
+Support ID: $it" } ?: ""),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

@@ -17,6 +17,8 @@ import { BillingModule } from './modules/billing/billing.module';
 import { DevicesModule } from './modules/devices/devices.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { HealthModule } from './modules/health/health.controller';
+import { LegalModule } from './modules/legal/legal.controller';
 
 /** Modular monolith: each module owns its tables so it can become its own service later. */
 @Module({
@@ -39,6 +41,8 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     DevicesModule,
     AdminModule,
     NotificationsModule,
+    HealthModule,
+    LegalModule,
   ],
 })
 export class AppModule {}

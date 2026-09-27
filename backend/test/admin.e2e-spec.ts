@@ -261,6 +261,19 @@ describe('admin v1: flags, messages, config, users, admins (e2e)', () => {
     });
   });
 
+  describe('public pages', () => {
+    it('serves the health check, privacy policy and account deletion page', async () => {
+      expect((await http().get('/healthz').expect(200)).body).toEqual({ ok: true });
+      const privacy = await http().get('/privacy').expect(200);
+      expect(privacy.headers['content-type']).toMatch('text/html');
+      expect(privacy.text).toContain('Delete my account and data');
+      process.env.SUPPORT_EMAIL = 'help@example.com';
+      const deletion = await http().get('/delete-account').expect(200);
+      expect(deletion.text).toContain('mailto:help@example.com');
+      delete process.env.SUPPORT_EMAIL;
+    });
+  });
+
   describe('dashboard', () => {
     it('counts users and activity for analysts', async () => {
       await appUser('a');

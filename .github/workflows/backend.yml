@@ -29,4 +29,52 @@ jobs:
       - run: npm test -- --passWithNoTests
       - run: npm run migrate
       - run: npm run test:e2e
-      # TODO: build Docker image and deploy to Cloud Run (asia-south1) on main
+
+  # Deploys main to Cloud Run once the Google Cloud secrets exist (see infra/README.md).
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    env:
+      GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+      PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION || 'asia-south1' }}
+    steps:
+      - name: Check deploy settings
+        id: ready
+        run: |
+          if [ -n "$GCP_SA_KEY" ] && [ -n "$PROJECT" ]; then echo "go=true" >> "$GITHUB_OUTPUT"
+          else echo "Deploy skipped: set the GCP_SA_KEY secret and GCP_PROJECT_ID variable (infra/README.md)."; fi
+      - if: steps.ready.outputs.go == 'true'
+        uses: actions/checkout@v4
+      - if: steps.ready.outputs.go == 'true'
+        uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm, cache-dependency-path: backend/package-lock.json }
+      - if: steps.ready.outputs.go == 'true'
+        uses: google-github-actions/auth@v2
+        with: { credentials_json: "${{ secrets.GCP_SA_KEY }}" }
+      - if: steps.ready.outputs.go == 'true'
+        uses: google-github-actions/setup-gcloud@v2
+      - name: Build and push the image
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          IMAGE="$REGION-docker.pkg.dev/$PROJECT/water-buddy/api:${GITHUB_SHA::12}"
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+      - name: Migrate the database
+        if: steps.ready.outputs.go == 'true'
+        env: { DATABASE_URL: "${{ secrets.DATABASE_URL }}" }
+        run: npm ci && npm run migrate
+      - name: Deploy to Cloud Run
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          gcloud run deploy water-buddy-api \
+            --image "$IMAGE" --region "$REGION" --project "$PROJECT" \
+            --allow-unauthenticated --min-instances 1 --max-instances 20 --memory 512Mi \
+            --service-account "water-buddy-api@$PROJECT.iam.gserviceaccount.com" \
+            --set-secrets "DATABASE_URL=database-url:latest,REDIS_URL=redis-url:latest,S3_ACCESS_KEY_ID=s3-access-key-id:latest,S3_SECRET_ACCESS_KEY=s3-secret-access-key:latest" \
+            --set-env-vars "FIREBASE_PROJECT_ID=${{ vars.FIREBASE_PROJECT_ID }},PLAY_PACKAGE_NAME=com.waterbuddy,STORAGE_DRIVER=s3,S3_BUCKET=${{ vars.S3_BUCKET }},S3_ENDPOINT=${{ vars.S3_ENDPOINT }},S3_REGION=${{ vars.S3_REGION || 'auto' }},ASSET_PUBLIC_BASE_URL=${{ vars.ASSET_PUBLIC_BASE_URL }},ADMIN_ORIGINS=${{ vars.ADMIN_URL }}"
+          curl -fsS "$(gcloud run services describe water-buddy-api --region "$REGION" --project "$PROJECT" --format 'value(status.url)')/healthz"
