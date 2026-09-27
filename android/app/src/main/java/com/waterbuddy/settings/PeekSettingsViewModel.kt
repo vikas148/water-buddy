@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.waterbuddy.core.data.domain.PeekController
 import com.waterbuddy.core.data.settings.SettingsRepository
 import com.waterbuddy.core.model.OverlayMode
+import com.waterbuddy.core.model.PeekEdge
+import com.waterbuddy.core.model.PeekSize
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,6 +24,23 @@ class PeekSettingsViewModel @Inject constructor(
     val overlayMode: StateFlow<OverlayMode> = settings.settings
         .map { it?.overlayMode ?: OverlayMode.OFF }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OverlayMode.OFF)
+
+    val peekEdge: StateFlow<PeekEdge> = settings.settings
+        .map { it?.peekEdge ?: PeekEdge.RIGHT }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PeekEdge.RIGHT)
+
+    val peekSize: StateFlow<PeekSize> = settings.settings
+        .map { it?.peekSize ?: PeekSize.MEDIUM }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PeekSize.MEDIUM)
+
+    // The running overlay follows these settings by itself.
+    fun setPeekEdge(edge: PeekEdge) {
+        viewModelScope.launch { settings.setPeekEdge(edge) }
+    }
+
+    fun setPeekSize(size: PeekSize) {
+        viewModelScope.launch { settings.setPeekSize(size) }
+    }
 
     fun setOverlayMode(mode: OverlayMode) {
         viewModelScope.launch {

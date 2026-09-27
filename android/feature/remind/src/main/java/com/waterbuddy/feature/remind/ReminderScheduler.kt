@@ -90,8 +90,7 @@ class ReminderScheduler @Inject constructor(
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    companion object {
-        const val SNOOZE_MINUTES = 10L
-        private const val REQUEST_ALARM = 1001
+    private companion object {
+        const val REQUEST_ALARM = 1001
     }
 }

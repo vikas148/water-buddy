@@ -1,8 +1,6 @@
 package com.waterbuddy.feature.pet
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -31,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -87,8 +85,9 @@ fun PetPlayScreen(onBack: () -> Unit, viewModel: PetPlayViewModel = hiltViewMode
     val hearts = remember { mutableStateListOf<Heart>() }
     var love by remember { mutableFloatStateOf(0.2f) }
     var playing by remember { mutableStateOf(false) }
-    val squish = remember { Animatable(1f) }
+    var reaction by remember { mutableStateOf<PetReaction?>(null) }
     var dragDistance by remember { mutableFloatStateOf(0f) }
+    var strokes by remember { mutableIntStateOf(0) }
 
     fun addHeart(at: Offset) {
         hearts += Heart(System.nanoTime(), at)
@@ -98,10 +97,7 @@ fun PetPlayScreen(onBack: () -> Unit, viewModel: PetPlayViewModel = hiltViewMode
 
     fun boop(at: Offset) {
         addHeart(at)
-        scope.launch {
-            squish.animateTo(0.92f, tween(80))
-            squish.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
-        }
+        reaction = PetReaction(PetReaction.Kind.TAP)
     }
 
     // Happy while being loved, whatever the hydration mood; sleepy Olli stays sleepy.
@@ -125,7 +121,6 @@ fun PetPlayScreen(onBack: () -> Unit, viewModel: PetPlayViewModel = hiltViewMode
                 PetView(
                     mood,
                     Modifier
-                        .scale(squish.value)
                         .semantics {
                             contentDescription = "Olli. Tap to pet."
                             onClick { boop(Offset.Zero); true }
@@ -138,10 +133,13 @@ fun PetPlayScreen(onBack: () -> Unit, viewModel: PetPlayViewModel = hiltViewMode
                                 if (dragDistance > 60f) {
                                     dragDistance = 0f
                                     addHeart(change.position)
+                                    // Olli leans into the hand every few strokes.
+                                    if (strokes++ % 4 == 0) reaction = PetReaction(PetReaction.Kind.PET)
                                 }
                             }
                         },
                     size = 280.dp,
+                    reaction = reaction,
                 )
                 hearts.forEach { heart -> androidx.compose.runtime.key(heart.id) { FloatingHeart(heart.start) { hearts.remove(heart) } } }
             }
@@ -151,6 +149,7 @@ fun PetPlayScreen(onBack: () -> Unit, viewModel: PetPlayViewModel = hiltViewMode
                 IconTile("Play", Icons.Rounded.SportsVolleyball, WaterColors.Sun, onClick = {
                     if (!playing) {
                         playing = true
+                        reaction = PetReaction(PetReaction.Kind.PLAY)
                         love = (love + 0.1f).coerceAtMost(1f)
                         scope.launch { delay(2200); playing = false }
                     }

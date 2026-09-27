@@ -56,8 +56,45 @@ object MessagePacks {
         "Okay, I'll just sit here. In my puddle. Waiting.",
     )
 
+    /** Short lines for the speech bubble of the peeking pet; must fit in about three short lines. */
+    private val bubbles: Map<Mood, List<String>> = mapOf(
+        Mood.TIRED to listOf("Morning! Two glasses to wake up?", "*yawn* Water first?"),
+        Mood.HAPPY to listOf("Quick water break? 💙", "Time for water? 💧", "Sip with me?"),
+        Mood.FOOD_COMA to listOf("So full... a sip?", "Float and sip? 💧"),
+        Mood.PLAYFUL to listOf("Splash break? 💦", "Race you to the last sip!"),
+        Mood.THIRSTY to listOf("Time for water? 💧", "My pond is getting low!", "Top me up? 🥺"),
+        Mood.DUSTY to listOf("A little dusty here... sip?"),
+        Mood.PROUD to listOf("One more to finish strong!", "We're doing great! Sip?"),
+        Mood.CELEBRATING to listOf("Pond full! You did it! 🎉"),
+        Mood.SLEEPY to listOf("Zzz..."),
+    )
+
+    private val sassyBubbles = listOf("Snoozed again? 👀", "My pond has noticed... 💧", "Glass. Now. Please. 🥺")
+
+    /**
+     * Speech bubble for the peeking pet. After a long gap it says how long it's been; after
+     * a snooze it gets a little sassy, like the notification.
+     */
+    fun bubble(mood: Mood, snoozes: Int = 0, minutesSinceLastDrink: Long? = null, random: Random = Random.Default): String {
+        if (mood == Mood.SLEEPY || mood == Mood.CELEBRATING) return bubbles.getValue(mood).random(random)
+        if (snoozes > 0) return sassyBubbles[(snoozes - 1).coerceAtMost(sassyBubbles.lastIndex)]
+        if (minutesSinceLastDrink != null && minutesSinceLastDrink >= LONG_GAP_MINUTES) return sinceLastGlass(minutesSinceLastDrink)
+        return bubbles.getValue(mood).random(random)
+    }
+
+    /** "Almost 3 hours since your last glass!" / "2 hours since your last glass!" */
+    internal fun sinceLastGlass(minutes: Long): String {
+        val hours = minutes / 60
+        return if (minutes % 60 >= 40) "Almost ${hours + 1} hours since your last glass! 💧"
+        else "$hours hours since your last glass! 💧"
+    }
+
+    private const val LONG_GAP_MINUTES = 120L
+
     /** Every built-in line, for content checks. */
     internal fun allLines(): List<String> = lines.values.flatten() + sassy
+
+    internal fun allBubbles(): List<String> = bubbles.values.flatten() + sassyBubbles
 
     /** [snoozes] escalates the tone; after the first snooze, sassy lines take over. */
     fun pick(mood: Mood, snoozes: Int = 0, random: Random = Random.Default): String {

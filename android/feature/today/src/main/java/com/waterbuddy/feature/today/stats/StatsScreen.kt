@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -207,7 +208,7 @@ private fun DayChart(today: TodayStatus?) {
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        val fmt = DateTimeFormatter.ofPattern("h a", Locale.getDefault())
+        val fmt = DateTimeFormatter.ofPattern("h a", LocalConfiguration.current.locales[0])
         Text(start.format(fmt), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
         Text(today.window.sleepAt.format(fmt), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
     }

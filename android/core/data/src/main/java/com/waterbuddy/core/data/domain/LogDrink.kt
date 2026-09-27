@@ -19,18 +19,32 @@ interface ReminderRescheduler {
 
     /** Drop the upcoming reminder and schedule the one after it. */
     suspend fun skipNext()
+
+    companion object {
+        const val SNOOZE_MINUTES = 10L
+    }
 }
 
-/** The one path for changing water logs: save locally, move the next reminder, queue a sync. */
+/** Implemented by the reminder feature: the reminder notification currently showing, if any. */
+interface ReminderAlerts {
+    fun dismiss()
+}
+
+/**
+ * The one path for changing water logs: save locally, move the next reminder, queue a sync.
+ * A drink logged anywhere answers the reminder that's showing, so its notification goes.
+ */
 class LogDrink @Inject constructor(
     private val drinks: DrinkRepository,
     private val settings: SettingsRepository,
     private val rescheduler: ReminderRescheduler,
+    private val alerts: ReminderAlerts,
     private val sync: SyncScheduler,
 ) {
     suspend operator fun invoke(amountMl: Int, source: LogSource): DrinkLog {
         val log = drinks.add(amountMl, source)
         settings.setSnoozeCount(0)
+        alerts.dismiss()
         afterChange()
         return log
     }

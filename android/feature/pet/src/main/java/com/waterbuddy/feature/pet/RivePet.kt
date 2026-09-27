@@ -3,6 +3,7 @@ package com.waterbuddy.feature.pet
 import android.util.Log
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,6 +16,7 @@ import app.rive.runtime.kotlin.RiveAnimationView
 import app.rive.runtime.kotlin.core.Fit
 import com.waterbuddy.core.model.Mood
 import java.io.File
+import kotlinx.coroutines.delay
 
 /** The Olli .riv published from the admin panel, or null to use the built-in drawing. */
 val LocalPetRive = staticCompositionLocalOf<File?> { null }
@@ -36,6 +38,7 @@ internal val Mood.riveValue: Int
 private const val ARTBOARD = "Olli"
 private const val STATE_MACHINE = "Olli"
 private const val TAG = "RivePet"
+private const val REACTION_MS = 2_000L
 
 /**
  * Plays the artist's Rive file. Tries the "Olli" artboard and state machine first, then the
@@ -43,12 +46,32 @@ private const val TAG = "RivePet"
  * the built-in drawing so a bad upload never leaves an empty space.
  */
 @Composable
-internal fun RivePet(file: File, mood: Mood, modifier: Modifier, size: Dp, animated: Boolean, onFailed: () -> Unit) {
+internal fun RivePet(
+    file: File,
+    mood: Mood,
+    modifier: Modifier,
+    size: Dp,
+    animated: Boolean,
+    reaction: PetReaction?,
+    onFailed: () -> Unit,
+) {
     val bytes = remember(file) { runCatching { file.readBytes() }.getOrNull() }
     var hasStateMachine by remember(file) { mutableStateOf(true) }
+    var view by remember(file) { mutableStateOf<RiveAnimationView?>(null) }
     if (bytes == null) {
         onFailed()
         return
+    }
+    LaunchedEffect(reaction, view) {
+        val v = view ?: return@LaunchedEffect
+        if (reaction == null || !hasStateMachine) return@LaunchedEffect
+        v.play()
+        runCatching { v.fireState(STATE_MACHINE, reaction.kind.trigger) }
+            .onFailure { Log.w(TAG, "State machine has no \"${reaction.kind.trigger}\" trigger", it) }
+        if (!animated) {
+            delay(REACTION_MS)
+            v.pause()
+        }
     }
     AndroidView(
         modifier = modifier.size(size),
@@ -66,15 +89,16 @@ internal fun RivePet(file: File, mood: Mood, modifier: Modifier, size: Dp, anima
                         onFailed()
                     }
                 }
+                view = this
             }
         },
-        update = { view ->
+        update = { v ->
             if (hasStateMachine) {
-                runCatching { view.setNumberState(STATE_MACHINE, "mood", mood.riveValue.toFloat()) }
+                runCatching { v.setNumberState(STATE_MACHINE, "mood", mood.riveValue.toFloat()) }
                     .onFailure { Log.w(TAG, "State machine has no \"mood\" input", it) }
             }
             // Still pose for long-lived surfaces (the screen-edge overlay).
-            if (animated) view.play() else view.pause()
+            if (animated) v.play() else v.pause()
         },
     )
 }

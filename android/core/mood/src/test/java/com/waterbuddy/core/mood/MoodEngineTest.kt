@@ -36,6 +36,6 @@ class MoodEngineTest {
     @Test
     fun noMessageSaysOlliIsHurt() {
         val banned = listOf("faint", "die", "dying", "dead", "sick", "hurt")
-        MessagePacks.allLines().forEach { line -> banned.forEach { word -> assertTrue("\"$line\" breaks the pets-never-suffer rule", word !in line.lowercase()) } }
+        (MessagePacks.allLines() + MessagePacks.allBubbles()).forEach { line -> banned.forEach { word -> assertTrue("\"$line\" breaks the pets-never-suffer rule", word !in line.lowercase()) } }
     }
 }

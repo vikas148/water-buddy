@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.waterbuddy.core.data.domain.ReminderAlerts
+import com.waterbuddy.core.data.domain.ReminderRescheduler
 import com.waterbuddy.core.data.domain.TodayStatus
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -23,7 +25,7 @@ import javax.inject.Singleton
 class ReminderNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
     private val art: ArtRepository,
-) {
+) : ReminderAlerts {
     private val manager = NotificationManagerCompat.from(context)
 
     fun ensureChannel() {
@@ -51,7 +53,7 @@ class ReminderNotifier @Inject constructor(
             .setAutoCancel(true)
             .setContentIntent(openAppIntent())
             .addAction(0, "Done (+$glass ml)", actionIntent(NotificationActionReceiver.ACTION_DONE))
-            .addAction(0, "Snooze (${ReminderScheduler.SNOOZE_MINUTES} min)", actionIntent(NotificationActionReceiver.ACTION_SNOOZE))
+            .addAction(0, "Snooze (${ReminderRescheduler.SNOOZE_MINUTES} min)", actionIntent(NotificationActionReceiver.ACTION_SNOOZE))
             .addAction(0, "Skip", actionIntent(NotificationActionReceiver.ACTION_SKIP))
             .build()
         try {
@@ -61,7 +63,7 @@ class ReminderNotifier @Inject constructor(
         }
     }
 
-    fun dismiss() = manager.cancel(NOTIFICATION_ID)
+    override fun dismiss() = manager.cancel(NOTIFICATION_ID)
 
     /** The artist's avatar from the admin panel if published, otherwise the built-in drawing. */
     private fun avatar(mood: Mood): Bitmap {

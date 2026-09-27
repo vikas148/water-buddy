@@ -17,6 +17,12 @@ enum class LogSource { APP, NOTIFICATION, OVERLAY, WIDGET }
 enum class Activity { LOW, MODERATE, HIGH }
 enum class Climate { COOL, TEMPERATE, HOT, VERY_HOT }
 enum class OverlayMode { ALWAYS_PEEK, REMINDER_ONLY, OFF }
+
+/** Which screen edge the peeking pet sits on. */
+enum class PeekEdge { LEFT, RIGHT, BOTTOM }
+
+/** Size of the peeking pet, from subtle to extra cute. */
+enum class PeekSize(val petDp: Int) { SMALL(44), MEDIUM(56), LARGE(72) }
 enum class Appearance { SYSTEM, LIGHT, DARK }
 
 /** Water drunk on one hydration day, against that day's goal. */
@@ -33,6 +39,8 @@ data class UserSettings(
     val glassMl: Int = 250,
     val goalMlOverride: Int? = null,
     val overlayMode: OverlayMode = OverlayMode.OFF,
+    val peekEdge: PeekEdge = PeekEdge.RIGHT,
+    val peekSize: PeekSize = PeekSize.MEDIUM,
 )
 
 /** Pets never die or suffer: the worst states are SLEEPY and DUSTY. */

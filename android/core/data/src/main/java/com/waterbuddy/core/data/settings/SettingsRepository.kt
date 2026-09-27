@@ -10,6 +10,8 @@ import com.waterbuddy.core.model.Activity
 import com.waterbuddy.core.model.Appearance
 import com.waterbuddy.core.model.Climate
 import com.waterbuddy.core.model.OverlayMode
+import com.waterbuddy.core.model.PeekEdge
+import com.waterbuddy.core.model.PeekSize
 import com.waterbuddy.core.model.UserSettings
 import java.time.LocalTime
 import javax.inject.Inject
@@ -55,6 +57,8 @@ class SettingsRepository @Inject constructor(
             p[GLASS] = s.glassMl
             s.goalMlOverride?.let { p[GOAL_OVERRIDE] = it } ?: p.remove(GOAL_OVERRIDE)
             p[OVERLAY] = s.overlayMode.name
+            p[PEEK_EDGE] = s.peekEdge.name
+            p[PEEK_SIZE] = s.peekSize.name
         }
     }
 
@@ -67,6 +71,14 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setOverlayMode(mode: OverlayMode) {
         store.edit { it[OVERLAY] = mode.name }
+    }
+
+    suspend fun setPeekEdge(edge: PeekEdge) {
+        store.edit { it[PEEK_EDGE] = edge.name }
+    }
+
+    suspend fun setPeekSize(size: PeekSize) {
+        store.edit { it[PEEK_SIZE] = size.name }
     }
 
     /** The time zone last reported to the server, so it's only re-sent when it changes. */
@@ -88,6 +100,8 @@ class SettingsRepository @Inject constructor(
             glassMl = this[GLASS] ?: 250,
             goalMlOverride = this[GOAL_OVERRIDE],
             overlayMode = enumOr(this[OVERLAY], OverlayMode.OFF),
+            peekEdge = enumOr(this[PEEK_EDGE], PeekEdge.RIGHT),
+            peekSize = enumOr(this[PEEK_SIZE], PeekSize.MEDIUM),
         )
     }
 
@@ -103,6 +117,8 @@ class SettingsRepository @Inject constructor(
         val GLASS = intPreferencesKey("glass_ml")
         val GOAL_OVERRIDE = intPreferencesKey("goal_ml_override")
         val OVERLAY = stringPreferencesKey("overlay_mode")
+        val PEEK_EDGE = stringPreferencesKey("peek_edge")
+        val PEEK_SIZE = stringPreferencesKey("peek_size")
         val SNOOZES = intPreferencesKey("snooze_count")
         val REGISTERED_TZ = stringPreferencesKey("registered_tz")
         val APPEARANCE = stringPreferencesKey("appearance")
