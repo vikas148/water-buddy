@@ -8,7 +8,7 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.waterbuddy.core.data.domain.ReminderAlerts
-import com.waterbuddy.core.data.domain.ReminderRescheduler
+import com.waterbuddy.core.data.config.Flag
 import com.waterbuddy.core.data.domain.TodayStatus
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -40,7 +40,8 @@ class ReminderNotifier @Inject constructor(
         if (!manager.areNotificationsEnabled()) return
         ensureChannel()
         val glass = status.settings.glassMl
-        val message = MessagePacks.pick(status.mood, snoozes)
+        val config = status.config
+        val message = MessagePacks.pick(status.mood, snoozes, pack = config.messages, sassy = config.isOn(Flag.SASSY_MESSAGES))
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_drop)
             .setLargeIcon(avatar(status.mood))
@@ -53,7 +54,7 @@ class ReminderNotifier @Inject constructor(
             .setAutoCancel(true)
             .setContentIntent(openAppIntent())
             .addAction(0, "Done (+$glass ml)", actionIntent(NotificationActionReceiver.ACTION_DONE))
-            .addAction(0, "Snooze (${ReminderRescheduler.SNOOZE_MINUTES} min)", actionIntent(NotificationActionReceiver.ACTION_SNOOZE))
+            .addAction(0, "Snooze (${config.snoozeMinutes} min)", actionIntent(NotificationActionReceiver.ACTION_SNOOZE))
             .addAction(0, "Skip", actionIntent(NotificationActionReceiver.ACTION_SKIP))
             .build()
         try {

@@ -5,6 +5,8 @@ import android.content.Intent
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.waterbuddy.core.data.config.ConfigRepository
+import com.waterbuddy.core.data.config.Flag
 import com.waterbuddy.core.data.domain.PeekController
 import com.waterbuddy.core.data.settings.SettingsRepository
 import com.waterbuddy.core.model.OverlayMode
@@ -20,6 +22,7 @@ import javax.inject.Singleton
 class OverlayPeekController @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settings: SettingsRepository,
+    private val config: ConfigRepository,
 ) : PeekController {
 
     override suspend fun onReminderDue() {
@@ -35,7 +38,9 @@ class OverlayPeekController @Inject constructor(
         if (wanted || PeekOverlayService.isRunning) send(PeekOverlayService.ACTION_REFRESH, startIfStopped = wanted)
     }
 
-    private suspend fun mode() = settings.current()?.overlayMode ?: OverlayMode.OFF
+    /** Off when the admin panel has turned the feature off, whatever the user chose. */
+    private suspend fun mode() =
+        if (!config.isOn(Flag.PEEK_OVERLAY)) OverlayMode.OFF else settings.current()?.overlayMode ?: OverlayMode.OFF
 
     private fun send(action: String, startIfStopped: Boolean) {
         if (!Settings.canDrawOverlays(context)) return

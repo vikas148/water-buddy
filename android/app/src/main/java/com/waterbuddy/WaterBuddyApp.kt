@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.waterbuddy.core.data.sync.SyncScheduler
+import com.waterbuddy.feature.pet.initRive
 import com.waterbuddy.feature.remind.ReminderNotifier
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
@@ -20,6 +21,7 @@ class WaterBuddyApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        initRive(this)
         notifier.ensureChannel()
         syncScheduler.onAppStart()
     }

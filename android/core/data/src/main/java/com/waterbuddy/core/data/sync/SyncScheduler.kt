@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.waterbuddy.core.data.art.ArtSyncWorker
+import com.waterbuddy.core.data.config.ConfigSyncWorker
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Duration
 import javax.inject.Inject
@@ -42,6 +43,20 @@ class SyncScheduler @Inject constructor(@ApplicationContext private val context:
             ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<SyncWorker>(Duration.ofHours(3)).setConstraints(online).build(),
         )
+        // Flags, messages and settings from the admin panel: at every app start and every few hours.
+        workManager.enqueueUniqueWork(
+            CONFIG,
+            ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<ConfigSyncWorker>()
+                .setConstraints(online)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, Duration.ofSeconds(30))
+                .build(),
+        )
+        workManager.enqueueUniquePeriodicWork(
+            CONFIG_PERIODIC,
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<ConfigSyncWorker>(Duration.ofHours(4)).setConstraints(online).build(),
+        )
         // New art from the admin panel: check at every app start and twice a day.
         workManager.enqueueUniqueWork(
             ART,
@@ -62,6 +77,8 @@ class SyncScheduler @Inject constructor(@ApplicationContext private val context:
         const val ONE_TIME = "log-sync"
         const val PERIODIC = "log-sync-periodic"
         const val ART = "art-sync"
+        const val CONFIG = "config-sync"
+        const val CONFIG_PERIODIC = "config-sync-periodic"
         const val ART_PERIODIC = "art-sync-periodic"
         val AFTER_LOG_DELAY: Duration = Duration.ofMinutes(2)
         const val MAX_START_JITTER_S = 300L

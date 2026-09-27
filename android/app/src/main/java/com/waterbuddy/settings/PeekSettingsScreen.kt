@@ -50,6 +50,7 @@ fun PeekSettingsScreen(onBack: () -> Unit, viewModel: PeekSettingsViewModel = hi
     val mode by viewModel.overlayMode.collectAsStateWithLifecycle()
     val edge by viewModel.peekEdge.collectAsStateWithLifecycle()
     val size by viewModel.peekSize.collectAsStateWithLifecycle()
+    val available by viewModel.available.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var canDrawOverlays by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     LifecycleResumeEffect(Unit) {
@@ -75,6 +76,15 @@ fun PeekSettingsScreen(onBack: () -> Unit, viewModel: PeekSettingsViewModel = hi
                 "Tap Olli for quick actions, swipe up to log a glass, and drag to move Olli to another edge.",
             style = MaterialTheme.typography.bodyMedium,
         )
+        if (!available) {
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                Text(
+                    "Peeking is paused for everyone for now while we make it better. Olli will be back at the screen edge soon.",
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+            return@Column
+        }
         Choice(
             "Show Olli",
             listOf(OverlayMode.OFF to "Off", OverlayMode.REMINDER_ONLY to "At reminders", OverlayMode.ALWAYS_PEEK to "Always"),

@@ -11,5 +11,5 @@ import dagger.hilt.components.SingletonComponent
 @InstallIn(SingletonComponent::class)
 object AppModule {
     @Provides
-    fun apiConfig() = ApiConfig(baseUrl = BuildConfig.API_BASE_URL, logHttp = BuildConfig.DEBUG)
+    fun apiConfig() = ApiConfig(baseUrl = BuildConfig.API_BASE_URL, logHttp = BuildConfig.DEBUG, appVersion = BuildConfig.VERSION_CODE)
 }

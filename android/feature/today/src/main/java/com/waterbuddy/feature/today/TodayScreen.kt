@@ -224,7 +224,7 @@ private fun PondHero(status: TodayStatus, onBell: () -> Unit) {
     // Empty pond sits low; a full pond reaches up toward the ring.
     val waterTop = 0.88f - 0.24f * progress.coerceIn(0f, 1f)
     val night = status.timeOfDay == TimeOfDay.NIGHT
-    val message = remember(status.mood) { MessagePacks.pick(status.mood) }
+    val message = remember(status.mood, status.config.messages) { MessagePacks.pick(status.mood, pack = status.config.messages) }
     val glass = status.settings.glassMl
     val drank = status.totalMl / glass
     val goalGlasses = (status.goalMl + glass - 1) / glass

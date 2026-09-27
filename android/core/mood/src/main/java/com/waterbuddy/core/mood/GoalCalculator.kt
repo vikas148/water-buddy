@@ -4,16 +4,23 @@ import com.waterbuddy.core.model.Activity
 import com.waterbuddy.core.model.Climate
 import com.waterbuddy.core.model.UserSettings
 
+/** The goal constants; the admin panel can change them (App config), these are the built-in values. */
+data class GoalFormula(
+    val mlPerKg: Int = 35,
+    val defaultMl: Int = 2000,
+    val activityMl: Map<Activity, Int> = mapOf(Activity.LOW to 0, Activity.MODERATE to 350, Activity.HIGH to 700),
+    val climateMl: Map<Climate, Int> = mapOf(Climate.COOL to 0, Climate.TEMPERATE to 0, Climate.HOT to 500, Climate.VERY_HOT to 750),
+) {
+    companion object {
+        val DEFAULT = GoalFormula()
+    }
+}
+
 /** Goal starts at about 35 ml/kg, adjusted for activity and climate. General guidance, not medical advice. */
 object GoalCalculator {
-    const val ML_PER_KG = 35
-    const val DEFAULT_GOAL_ML = 2000
-
-    fun dailyGoalMl(s: UserSettings): Int {
+    fun dailyGoalMl(s: UserSettings, formula: GoalFormula = GoalFormula.DEFAULT): Int {
         s.goalMlOverride?.let { return it }
-        val base = s.weightKg?.let { (it * ML_PER_KG).toInt() } ?: DEFAULT_GOAL_ML
-        val activity = when (s.activity) { Activity.LOW -> 0; Activity.MODERATE -> 350; Activity.HIGH -> 700 }
-        val climate = when (s.climate) { Climate.COOL -> 0; Climate.TEMPERATE -> 0; Climate.HOT -> 500; Climate.VERY_HOT -> 750 }
-        return base + activity + climate
+        val base = s.weightKg?.let { (it * formula.mlPerKg).toInt() } ?: formula.defaultMl
+        return base + (formula.activityMl[s.activity] ?: 0) + (formula.climateMl[s.climate] ?: 0)
     }
 }

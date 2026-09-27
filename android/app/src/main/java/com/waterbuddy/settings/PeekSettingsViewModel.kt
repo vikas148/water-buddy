@@ -2,6 +2,8 @@ package com.waterbuddy.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.waterbuddy.core.data.config.ConfigRepository
+import com.waterbuddy.core.data.config.Flag
 import com.waterbuddy.core.data.domain.PeekController
 import com.waterbuddy.core.data.settings.SettingsRepository
 import com.waterbuddy.core.model.OverlayMode
@@ -19,7 +21,13 @@ import kotlinx.coroutines.launch
 class PeekSettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val peek: PeekController,
+    config: ConfigRepository,
 ) : ViewModel() {
+
+    /** False while the feature is turned off from the admin panel. */
+    val available: StateFlow<Boolean> = config.config
+        .map { it.isOn(Flag.PEEK_OVERLAY) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     val overlayMode: StateFlow<OverlayMode> = settings.settings
         .map { it?.overlayMode ?: OverlayMode.OFF }

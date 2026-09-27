@@ -11,7 +11,6 @@ import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -111,7 +110,8 @@ private class FakeApi : WaterBuddyApi {
     }
 
     override suspend fun createSession(body: SessionRequest) = SessionResponse("user")
-    override suspend fun config() = JsonObject(emptyMap())
+    override suspend fun config(etag: String?, appVersion: Int, country: String?, language: String) = throw NotImplementedError()
+    override suspend fun deleteAccount() = throw NotImplementedError()
 }
 
 /** In-memory stand-in with the same semantics as the Room queries. */

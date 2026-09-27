@@ -71,7 +71,7 @@ data class PetReaction(val kind: Kind, val id: Long = System.nanoTime()) {
 fun PetView(mood: Mood, modifier: Modifier = Modifier, size: Dp = 140.dp, animated: Boolean = true, reaction: PetReaction? = null) {
     val rive = LocalPetRive.current
     var riveFailed by remember(rive) { mutableStateOf(false) }
-    if (rive != null && !riveFailed) {
+    if (rive != null && isRiveReady && !riveFailed) {
         RivePet(rive, mood, modifier, size, animated, reaction, onFailed = { riveFailed = true })
     } else {
         Reacting(reaction, modifier.size(size)) { inner ->

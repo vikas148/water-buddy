@@ -1,6 +1,8 @@
 package com.waterbuddy.feature.pet
 
+import android.content.Context
 import android.util.Log
+import app.rive.runtime.kotlin.core.Rive
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,6 +23,26 @@ import kotlinx.coroutines.delay
 /** The Olli .riv published from the admin panel, or null to use the built-in drawing. */
 val LocalPetRive = staticCompositionLocalOf<File?> { null }
 
+@Volatile
+private var riveReady = false
+
+/**
+ * Loads Rive's native library. Call once at app start (the overlay service runs in the same
+ * process). If it can't load on this device, Olli is drawn in code everywhere instead.
+ */
+fun initRive(context: Context) {
+    riveReady = try {
+        Rive.init(context)
+        true
+    } catch (e: Throwable) {
+        Log.w(TAG, "Rive isn't available on this device; using the built-in Olli", e)
+        false
+    }
+}
+
+/** False when Rive couldn't start, so callers use the built-in drawing. */
+internal val isRiveReady: Boolean get() = riveReady
+
 /** Values of the "mood" input in docs/design/artist-brief.md. */
 internal val Mood.riveValue: Int
     get() = when (this) {
@@ -39,6 +61,7 @@ private const val ARTBOARD = "Olli"
 private const val STATE_MACHINE = "Olli"
 private const val TAG = "RivePet"
 private const val REACTION_MS = 2_000L
+private const val STILL_AFTER_MS = 600L
 
 /**
  * Plays the artist's Rive file. Tries the "Olli" artboard and state machine first, then the
@@ -58,7 +81,7 @@ internal fun RivePet(
     val bytes = remember(file) { runCatching { file.readBytes() }.getOrNull() }
     var hasStateMachine by remember(file) { mutableStateOf(true) }
     var view by remember(file) { mutableStateOf<RiveAnimationView?>(null) }
-    if (bytes == null) {
+    if (bytes == null || !isRiveReady) {
         onFailed()
         return
     }
@@ -73,18 +96,30 @@ internal fun RivePet(
             v.pause()
         }
     }
+    // A still pose (long-lived surfaces like the screen-edge overlay) still needs a few frames
+    // to draw itself before it's paused; pausing straight away leaves the view empty.
+    LaunchedEffect(animated, view) {
+        val v = view ?: return@LaunchedEffect
+        if (animated) {
+            v.play()
+        } else {
+            delay(STILL_AFTER_MS)
+            v.pause()
+        }
+    }
     AndroidView(
         modifier = modifier.size(size),
         factory = { context ->
             RiveAnimationView(context).apply {
+                // Throwable: a broken file or native library must never crash the app.
                 try {
                     setRiveBytes(bytes, artboardName = ARTBOARD, stateMachineName = STATE_MACHINE, autoplay = true, fit = Fit.CONTAIN)
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                     Log.w(TAG, "No \"$ARTBOARD\" artboard with \"$STATE_MACHINE\" state machine, using the default artboard", e)
                     hasStateMachine = false
                     try {
                         setRiveBytes(bytes, autoplay = true, fit = Fit.CONTAIN)
-                    } catch (e2: Exception) {
+                    } catch (e2: Throwable) {
                         Log.w(TAG, "Rive file can't be loaded, using built-in art", e2)
                         onFailed()
                     }
@@ -97,8 +132,6 @@ internal fun RivePet(
                 runCatching { v.setNumberState(STATE_MACHINE, "mood", mood.riveValue.toFloat()) }
                     .onFailure { Log.w(TAG, "State machine has no \"mood\" input", it) }
             }
-            // Still pose for long-lived surfaces (the screen-edge overlay).
-            if (animated) v.play() else v.pause()
         },
     )
 }

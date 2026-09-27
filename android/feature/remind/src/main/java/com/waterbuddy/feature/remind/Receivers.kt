@@ -6,7 +6,7 @@ import android.content.Intent
 import com.waterbuddy.core.data.domain.LogDrink
 import com.waterbuddy.core.data.domain.ObserveTodayStatus
 import com.waterbuddy.core.data.domain.PeekController
-import com.waterbuddy.core.data.domain.ReminderRescheduler
+import com.waterbuddy.core.data.config.ConfigRepository
 import com.waterbuddy.core.data.settings.SettingsRepository
 import com.waterbuddy.core.model.LogSource
 import dagger.hilt.android.AndroidEntryPoint
@@ -59,6 +59,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
     @Inject lateinit var notifier: ReminderNotifier
     @Inject lateinit var scheduler: ReminderScheduler
     @Inject lateinit var peek: PeekController
+    @Inject lateinit var config: ConfigRepository
 
     override fun onReceive(context: Context, intent: Intent) = launchAsync {
         notifier.dismiss()
@@ -70,7 +71,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             }
             ACTION_SNOOZE -> {
                 settings.setSnoozeCount(settings.snoozeCount.first() + 1)
-                scheduler.snoozeFor(ReminderRescheduler.SNOOZE_MINUTES)
+                scheduler.snoozeFor(config.config.value.snoozeMinutes.toLong())
             }
             ACTION_SKIP -> scheduler.reschedule()
         }

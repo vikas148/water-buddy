@@ -32,4 +32,31 @@ class MessagePacksTest {
         assertEquals("Glass. Now. Please. 🥺", MessagePacks.bubble(Mood.THIRSTY, snoozes = 9))
         assertEquals("Zzz...", MessagePacks.bubble(Mood.SLEEPY, snoozes = 3))
     }
+
+    @Test
+    fun serverLinesReplaceBuiltInOnesMoodByMood() {
+        val pack = MessagePacks.BUILT_IN.withOverrides(
+            reminder = mapOf(Mood.HAPPY to listOf(Line("From the admin panel"))),
+            sassy = listOf(Line("Server sass")),
+        )
+        assertEquals("From the admin panel", MessagePacks.pick(Mood.HAPPY, pack = pack))
+        assertTrue(MessagePacks.pick(Mood.THIRSTY, pack = pack) in MessagePacks.allLines()) // not sent: built in
+        assertEquals("Server sass", MessagePacks.pick(Mood.HAPPY, snoozes = 3, pack = pack))
+    }
+
+    @Test
+    fun linesWithWeightZeroNeverComeUpAndEmptyOverridesAreIgnored() {
+        val pack = MessagePacks.BUILT_IN.withOverrides(
+            reminder = mapOf(Mood.HAPPY to listOf(Line("never", weight = 0), Line("always", weight = 3))),
+            bubble = mapOf(Mood.HAPPY to listOf(Line("off", weight = 0))),
+        )
+        repeat(20) { assertEquals("always", MessagePacks.pick(Mood.HAPPY, random = Random(it), pack = pack)) }
+        assertTrue(MessagePacks.bubble(Mood.HAPPY, pack = pack) in MessagePacks.allBubbles())
+    }
+
+    @Test
+    fun turningSassyOffKeepsTheNormalLines() {
+        val line = MessagePacks.pick(Mood.THIRSTY, snoozes = 2, sassy = false)
+        assertTrue(line in MessagePacks.BUILT_IN.reminder.getValue(Mood.THIRSTY).map { it.text })
+    }
 }

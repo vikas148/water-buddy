@@ -123,6 +123,7 @@ internal fun PeekContent(
     edge: PeekEdge,
     mood: Mood,
     glassMl: Int,
+    snoozeMinutes: Int,
     petSize: Dp,
     reaction: PetReaction?,
     actions: PeekActions,
@@ -168,7 +169,7 @@ internal fun PeekContent(
                 is PeekState.Alert -> Bubble(state.line, edge, grewUp)
                 is PeekState.Say -> Bubble(state.line, edge, grewUp)
                 is PeekState.Celebrate -> Bubble("Yay! +${state.ml} ml 🎉", edge, grewUp, onUndo = if (state.log != null) actions::undo else null)
-                is PeekState.Menu -> QuickMenu(state.reminderDue, glassMl, actions)
+                is PeekState.Menu -> QuickMenu(state.reminderDue, glassMl, snoozeMinutes, actions)
             }
         }
     }
@@ -237,7 +238,7 @@ private fun Bubble(text: String, edge: PeekEdge, grewUp: Boolean, onUndo: (() ->
 }
 
 @Composable
-private fun QuickMenu(reminderDue: Boolean, glassMl: Int, actions: PeekActions) {
+private fun QuickMenu(reminderDue: Boolean, glassMl: Int, snoozeMinutes: Int, actions: PeekActions) {
     val shape = RoundedCornerShape(22.dp)
     Column(
         Modifier
@@ -262,7 +263,7 @@ private fun QuickMenu(reminderDue: Boolean, glassMl: Int, actions: PeekActions) 
                 Icon(Icons.Rounded.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
             }
         }
-        MenuRow(Icons.Rounded.Alarm, if (reminderDue) "Snooze 10 min" else "Remind in 10 min", WaterColors.Sun, actions::snooze)
+        MenuRow(Icons.Rounded.Alarm, if (reminderDue) "Snooze $snoozeMinutes min" else "Remind in $snoozeMinutes min", WaterColors.Sun, actions::snooze)
         MenuRow(Icons.Rounded.SkipNext, if (reminderDue) "Skip this one" else "Skip next reminder", MaterialTheme.colorScheme.onSurfaceVariant, actions::skip)
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             SmallAction(Icons.Rounded.Pets, "Pet", WaterColors.Heart, actions::pet, Modifier.weight(1f))

@@ -23,7 +23,9 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -31,7 +33,11 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +52,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.waterbuddy.BuildConfig
+import android.content.Intent
+import com.waterbuddy.core.data.config.ConfigRepository
+import com.waterbuddy.core.data.config.Flag
+import com.waterbuddy.core.data.config.RemoteConfig
+import com.waterbuddy.core.data.domain.DeleteAccount
 import com.waterbuddy.core.data.domain.History
 import com.waterbuddy.core.data.domain.ObserveHistory
 import com.waterbuddy.core.data.settings.SettingsRepository
@@ -65,6 +76,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import javax.inject.Inject
+import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -74,7 +88,42 @@ import kotlinx.coroutines.launch
 class MoreViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     observeHistory: ObserveHistory,
+    configRepository: ConfigRepository,
+    private val deleteAccount: DeleteAccount,
 ) : ViewModel() {
+    val config: StateFlow<RemoteConfig> = configRepository.config
+
+    sealed interface Deletion {
+        data object Idle : Deletion
+        data object Working : Deletion
+        data object Done : Deletion
+        data class Failed(val message: String) : Deletion
+    }
+
+    private val _deletion = MutableStateFlow<Deletion>(Deletion.Idle)
+    val deletion: StateFlow<Deletion> = _deletion
+
+    fun deleteAccount() {
+        _deletion.value = Deletion.Working
+        viewModelScope.launch {
+            _deletion.value = try {
+                deleteAccount.invoke()
+                Deletion.Done
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Deletion.Failed(
+                    if (e is IOException) "Couldn't reach Water Buddy. Check your internet connection and try again."
+                    else "Something went wrong. Please try again in a bit.",
+                )
+            }
+        }
+    }
+
+    fun dismissDeletionError() {
+        _deletion.value = Deletion.Idle
+    }
+
     val settings: StateFlow<UserSettings?> = settingsRepository.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val history: StateFlow<History?> = observeHistory().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val appearance: StateFlow<Appearance> = settingsRepository.appearance.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Appearance.SYSTEM)
@@ -97,7 +146,17 @@ fun MoreScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val appearance by viewModel.appearance.collectAsStateWithLifecycle()
+    val config by viewModel.config.collectAsStateWithLifecycle()
+    val deletion by viewModel.deletion.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    // Start over at onboarding in a fresh task once everything is gone.
+    LaunchedEffect(deletion) {
+        if (deletion == MoreViewModel.Deletion.Done) {
+            context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+                context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            }
+        }
+    }
     val s = settings ?: return
 
     Column(
@@ -114,21 +173,24 @@ fun MoreScreen(
         ReminderHealthBanner()
 
         FrostedCard(Modifier.fillMaxWidth(), padding = 4.dp) {
-            SettingRow(Icons.Rounded.Flag, WaterColors.Blue, "Daily goal", liters(GoalCalculator.dailyGoalMl(s)), onOpenGoal)
+            SettingRow(Icons.Rounded.Flag, WaterColors.Blue, "Daily goal", liters(GoalCalculator.dailyGoalMl(s, config.goal)), onOpenGoal)
             Divider()
             SettingRow(Icons.Rounded.Schedule, WaterColors.Sun, "Reminders", "${s.wakeTime.format(timeFormat)} – ${s.sleepTime.format(timeFormat)}", onOpenReminders)
-            Divider()
-            SettingRow(
-                Icons.Rounded.Visibility,
-                WaterColors.Leaf,
-                "Peeking pet",
-                when (s.overlayMode) {
-                    OverlayMode.OFF -> "Off"
-                    OverlayMode.REMINDER_ONLY -> "At reminders"
-                    OverlayMode.ALWAYS_PEEK -> "Always"
-                },
-                onOpenPeek,
-            )
+            // Hidden while the admin panel has the feature turned off.
+            if (config.isOn(Flag.PEEK_OVERLAY)) {
+                Divider()
+                SettingRow(
+                    Icons.Rounded.Visibility,
+                    WaterColors.Leaf,
+                    "Peeking pet",
+                    when (s.overlayMode) {
+                        OverlayMode.OFF -> "Off"
+                        OverlayMode.REMINDER_ONLY -> "At reminders"
+                        OverlayMode.ALWAYS_PEEK -> "Always"
+                    },
+                    onOpenPeek,
+                )
+            }
             Divider()
             SettingRow(Icons.Rounded.Notifications, WaterColors.Heart, "Notifications", "", onClick = {
                 runCatching { context.startActivity(BatteryOptimizationGuide.notificationSettingsIntent(context)) }
@@ -151,6 +213,8 @@ fun MoreScreen(
                 }
             }
         }
+
+        DeleteAccountSection(deletion, onDelete = viewModel::deleteAccount, onDismissError = viewModel::dismissDeletionError)
 
         Text(
             "Water Buddy ${BuildConfig.VERSION_NAME}",
@@ -212,6 +276,41 @@ private fun SettingRow(icon: ImageVector, tint: Color, title: String, value: Str
 private fun IconBadge(icon: ImageVector, tint: Color) {
     Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun DeleteAccountSection(deletion: MoreViewModel.Deletion, onDelete: () -> Unit, onDismissError: () -> Unit) {
+    var confirming by remember { mutableStateOf(false) }
+    TextButton(onClick = { confirming = true }, modifier = Modifier.fillMaxWidth()) {
+        Text("Delete my account and data", color = MaterialTheme.colorScheme.error)
+    }
+    if (confirming || deletion == MoreViewModel.Deletion.Working) {
+        val working = deletion == MoreViewModel.Deletion.Working
+        AlertDialog(
+            onDismissRequest = { if (!working) confirming = false },
+            title = { Text("Delete everything?") },
+            text = {
+                Text(
+                    "This deletes your account, every drink you've logged and your settings, on this phone and on our servers. " +
+                        "It can't be undone.",
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = !working, onClick = { confirming = false; onDelete() }) {
+                    Text(if (working) "Deleting…" else "Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(enabled = !working, onClick = { confirming = false }) { Text("Cancel") } },
+        )
+    }
+    if (deletion is MoreViewModel.Deletion.Failed) {
+        AlertDialog(
+            onDismissRequest = onDismissError,
+            title = { Text("Couldn't delete your account") },
+            text = { Text(deletion.message) },
+            confirmButton = { TextButton(onClick = onDismissError) { Text("OK") } },
+        )
     }
 }
 

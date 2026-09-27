@@ -1,0 +1,105 @@
+package com.waterbuddy.core.data.config
+
+import com.waterbuddy.core.model.Activity
+import com.waterbuddy.core.model.Climate
+import com.waterbuddy.core.model.Mood
+import com.waterbuddy.core.mood.GoalFormula
+import com.waterbuddy.core.mood.Line
+import com.waterbuddy.core.mood.MessagePack
+import com.waterbuddy.core.mood.MessagePacks
+import com.waterbuddy.core.network.ConfigDto
+import com.waterbuddy.core.network.LineDto
+import java.io.File
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/**
+ * Features the admin panel can turn off (or roll out) without a release. [default] applies
+ * until the app has fetched its config once, so a brand-new install offline behaves sensibly.
+ */
+enum class Flag(val key: String, val default: Boolean) {
+    PEEK_OVERLAY("peek_overlay", true),
+    SASSY_MESSAGES("sassy_messages", true),
+    ART_UPDATES("art_updates", true),
+    FRIENDS("friends", false),
+    COLLECTION("collection", false),
+}
+
+/** What the app reads from GET /v1/config, with the built-in values filled in for anything missing. */
+data class RemoteConfig(
+    private val flags: Map<String, Boolean> = emptyMap(),
+    /** Builds below this version code must update. */
+    val minSupportedVersion: Int = 1,
+    /** Shown on the home screen while not null. */
+    val maintenanceMessage: String? = null,
+    val goal: GoalFormula = GoalFormula.DEFAULT,
+    val snoozeMinutes: Int = 10,
+    val messages: MessagePack = MessagePacks.BUILT_IN,
+) {
+    fun isOn(flag: Flag): Boolean = flags[flag.key] ?: flag.default
+
+    companion object {
+        val DEFAULT = RemoteConfig()
+
+        fun from(dto: ConfigDto): RemoteConfig {
+            val s = dto.config
+            fun lines(list: List<LineDto>) = list.map { Line(it.text, it.weight) }
+            fun byMood(map: Map<String, List<LineDto>>) =
+                map.mapNotNull { (k, v) -> enumOrNull<Mood>(k)?.let { it to lines(v) } }.toMap()
+            val defaults = GoalFormula.DEFAULT
+            return RemoteConfig(
+                flags = dto.flags,
+                minSupportedVersion = s.minSupportedVersion,
+                maintenanceMessage = s.maintenance.message.trim().takeIf { s.maintenance.enabled && it.isNotEmpty() },
+                goal = GoalFormula(
+                    mlPerKg = s.goal.mlPerKg,
+                    defaultMl = s.goal.defaultMl,
+                    activityMl = defaults.activityMl + s.goal.activityMl.mapNotNull { (k, v) -> enumOrNull<Activity>(k)?.let { it to v } },
+                    climateMl = defaults.climateMl + s.goal.climateMl.mapNotNull { (k, v) -> enumOrNull<Climate>(k)?.let { it to v } },
+                ),
+                snoozeMinutes = s.reminders.snoozeMinutes.coerceIn(1, 120),
+                messages = MessagePacks.BUILT_IN.withOverrides(
+                    reminder = byMood(dto.messages.reminder),
+                    sassy = lines(dto.messages.sassy),
+                    bubble = byMood(dto.messages.bubble),
+                    sassyBubble = lines(dto.messages.sassyBubble),
+                ),
+            )
+        }
+
+        private inline fun <reified T : Enum<T>> enumOrNull(name: String): T? = runCatching { enumValueOf<T>(name) }.getOrNull()
+    }
+}
+
+@Serializable
+internal data class StoredConfig(val etag: String? = null, val config: ConfigDto = ConfigDto())
+
+/** The last config from the server, on disk, so the app starts with it even offline. */
+class ConfigStore(private val file: File) {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    internal fun load(): StoredConfig? = try {
+        if (file.isFile) json.decodeFromString(StoredConfig.serializer(), file.readText()) else null
+    } catch (e: Exception) {
+        null // unreadable: use the built-in values until the next fetch
+    }
+
+    val etag: String? get() = load()?.etag
+
+    fun current(): RemoteConfig = load()?.let { RemoteConfig.from(it.config) } ?: RemoteConfig.DEFAULT
+
+    fun save(etag: String?, config: ConfigDto): RemoteConfig {
+        file.parentFile?.mkdirs()
+        val temp = File(file.path + ".tmp")
+        temp.writeText(json.encodeToString(StoredConfig.serializer(), StoredConfig(etag, config)))
+        if (!temp.renameTo(file)) {
+            file.delete()
+            temp.renameTo(file)
+        }
+        return RemoteConfig.from(config)
+    }
+
+    fun clear() {
+        file.delete()
+    }
+}

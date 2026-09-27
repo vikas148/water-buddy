@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,12 +35,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.waterbuddy.core.designsystem.FrostedCard
 import com.waterbuddy.core.designsystem.PondScene
 import com.waterbuddy.core.model.Mood
 import com.waterbuddy.feature.pet.PetView
 import com.waterbuddy.feature.today.TodayScreen
 import com.waterbuddy.feature.today.stats.StatsScreen
+import com.waterbuddy.config.MaintenanceStrip
+import com.waterbuddy.config.RemoteConfigViewModel
 import com.waterbuddy.onboarding.ReminderHealthBanner
 import com.waterbuddy.settings.MoreScreen
 
@@ -56,8 +62,11 @@ fun MainShell(
     onOpenGoal: () -> Unit,
     onOpenReminders: () -> Unit,
     onOpenPeek: () -> Unit,
+    configViewModel: RemoteConfigViewModel = hiltViewModel(),
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    val config by configViewModel.config.collectAsStateWithLifecycle()
+    val maintenance = config.maintenanceMessage
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
@@ -73,21 +82,25 @@ fun MainShell(
             }
         },
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            when (tab) {
-                Tab.HOME -> TodayScreen(banner = { ReminderHealthBanner() }, onOpenPet = onOpenPet, onOpenReminders = onOpenReminders)
-                Tab.STATS -> StatsScreen()
-                Tab.FRIENDS -> ComingSoon(
-                    title = "Friends are coming soon",
-                    body = "Add friends by code, send gentle nudges, and share a pond that stays full only when you both drink.",
-                    icon = Icons.Rounded.People,
-                )
-                Tab.COLLECTION -> ComingSoon(
-                    title = "Collection is coming soon",
-                    body = "Earn Droplets for every glass, adopt new water buddies like Froggy and Luna, and decorate your pond.",
-                    icon = Icons.AutoMirrored.Rounded.ListAlt,
-                )
-                Tab.MORE -> MoreScreen(onOpenGoal = onOpenGoal, onOpenReminders = onOpenReminders, onOpenPeek = onOpenPeek, onOpenPet = onOpenPet)
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            maintenance?.let { MaintenanceStrip(it) }
+            // Below the strip, the tabs don't need to leave room for the status bar themselves.
+            Box(Modifier.weight(1f).then(if (maintenance != null) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
+                when (tab) {
+                    Tab.HOME -> TodayScreen(banner = { ReminderHealthBanner() }, onOpenPet = onOpenPet, onOpenReminders = onOpenReminders)
+                    Tab.STATS -> StatsScreen()
+                    Tab.FRIENDS -> ComingSoon(
+                        title = "Friends are coming soon",
+                        body = "Add friends by code, send gentle nudges, and share a pond that stays full only when you both drink.",
+                        icon = Icons.Rounded.People,
+                    )
+                    Tab.COLLECTION -> ComingSoon(
+                        title = "Collection is coming soon",
+                        body = "Earn Droplets for every glass, adopt new water buddies like Froggy and Luna, and decorate your pond.",
+                        icon = Icons.AutoMirrored.Rounded.ListAlt,
+                    )
+                    Tab.MORE -> MoreScreen(onOpenGoal = onOpenGoal, onOpenReminders = onOpenReminders, onOpenPeek = onOpenPeek, onOpenPet = onOpenPet)
+                }
             }
         }
     }

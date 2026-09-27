@@ -12,6 +12,7 @@ import com.waterbuddy.core.designsystem.ThemeMode
 import com.waterbuddy.core.designsystem.WaterBuddyTheme
 import com.waterbuddy.core.model.Appearance
 import com.waterbuddy.art.ProvideArt
+import com.waterbuddy.config.UpdateRequiredScreen
 import com.waterbuddy.navigation.WaterBuddyNavHost
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -30,11 +31,16 @@ class MainActivity : ComponentActivity() {
                 Appearance.DARK -> ThemeMode.DARK
             }
             val art by viewModel.art.collectAsStateWithLifecycle()
+            val config by viewModel.config.collectAsStateWithLifecycle()
             WaterBuddyTheme(mode) {
                 ProvideArt(art) {
                     Surface {
-                        val start by viewModel.start.collectAsStateWithLifecycle()
-                        start?.let { WaterBuddyNavHost(startDestination = it) }
+                        if (BuildConfig.VERSION_CODE < config.minSupportedVersion) {
+                            UpdateRequiredScreen()
+                        } else {
+                            val start by viewModel.start.collectAsStateWithLifecycle()
+                            start?.let { WaterBuddyNavHost(startDestination = it) }
+                        }
                     }
                 }
             }

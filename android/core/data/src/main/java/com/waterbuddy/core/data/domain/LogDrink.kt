@@ -19,10 +19,6 @@ interface ReminderRescheduler {
 
     /** Drop the upcoming reminder and schedule the one after it. */
     suspend fun skipNext()
-
-    companion object {
-        const val SNOOZE_MINUTES = 10L
-    }
 }
 
 /** Implemented by the reminder feature: the reminder notification currently showing, if any. */

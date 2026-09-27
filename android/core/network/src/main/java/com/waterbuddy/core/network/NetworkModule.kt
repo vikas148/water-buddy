@@ -14,8 +14,8 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 
-/** Provided by the app module, which knows the build type. */
-data class ApiConfig(val baseUrl: String, val logHttp: Boolean = false)
+/** Provided by the app module, which knows the build type and version. */
+data class ApiConfig(val baseUrl: String, val logHttp: Boolean = false, val appVersion: Int = 1)
 
 /** Qualifier for the OkHttp client without sign-in. */
 const val PUBLIC = "public"

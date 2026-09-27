@@ -37,6 +37,9 @@ class AuthSession @Inject constructor() {
         throw IOException("Firebase sign-in failed: ${e.message}", e)
     }
 
+    /** The next network call signs in anonymously again, as a new user. */
+    fun signOut() = auth.signOut()
+
     private companion object {
         const val TIMEOUT_S = 20L
     }

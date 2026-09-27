@@ -49,6 +49,8 @@ import com.waterbuddy.core.data.domain.LogDrink
 import com.waterbuddy.core.data.domain.ObserveTodayStatus
 import com.waterbuddy.core.data.domain.ReminderAlerts
 import com.waterbuddy.core.data.domain.ReminderRescheduler
+import com.waterbuddy.core.data.config.ConfigRepository
+import com.waterbuddy.core.data.config.Flag
 import com.waterbuddy.core.data.settings.SettingsRepository
 import com.waterbuddy.core.designsystem.ThemeMode
 import com.waterbuddy.core.designsystem.WaterBuddyTheme
@@ -96,6 +98,7 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
     @Inject lateinit var artRepository: ArtRepository
     @Inject lateinit var reminders: ReminderRescheduler
     @Inject lateinit var alerts: ReminderAlerts
+    @Inject lateinit var config: ConfigRepository
 
     private val savedStateController = SavedStateRegistryController.create(this)
     override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
@@ -112,6 +115,7 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
     private val edge = MutableStateFlow(PeekEdge.RIGHT)
     private val size = MutableStateFlow(PeekSize.MEDIUM)
     private val appearance = MutableStateFlow(Appearance.SYSTEM)
+    private val snoozeMinutes = MutableStateFlow(10)
 
     private var rootView: View? = null
     private var probeView: View? = null
@@ -171,6 +175,13 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
         }
         lifecycleScope.launch { settings.appearance.collect { appearance.value = it } }
         lifecycleScope.launch {
+            config.config.collect { c ->
+                snoozeMinutes.value = c.snoozeMinutes
+                // Turned off from the admin panel: step aside until it's back on.
+                if (!c.isOn(Flag.PEEK_OVERLAY)) stopSelf()
+            }
+        }
+        lifecycleScope.launch {
             observeToday().collect { status ->
                 mood.value = status.mood
                 glassMl.value = status.settings.glassMl
@@ -218,7 +229,8 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
     private suspend fun showAlert() {
         val status = observeToday().first()
         val since = status.logs.maxOfOrNull { it.loggedAt }?.let { Duration.between(it, Instant.now()).toMinutes() }
-        val line = MessagePacks.bubble(status.mood, settings.snoozeCount.first(), since)
+        val config = status.config
+        val line = MessagePacks.bubble(status.mood, settings.snoozeCount.first(), since, pack = config.messages, sassy = config.isOn(Flag.SASSY_MESSAGES))
         show(PeekState.Alert(line), REMINDER_OUT_MS)
     }
 
@@ -275,9 +287,9 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
                     settings.setSnoozeCount(settings.snoozeCount.first() + 1)
                     alerts.dismiss()
                 }
-                reminders.snoozeFor(ReminderRescheduler.SNOOZE_MINUTES)
+                reminders.snoozeFor(snoozeMinutes.value.toLong())
             }
-            say(if (wasDue) "Okay! See you in 10 min 💤" else "I'll remind you in 10 min!")
+            say(if (wasDue) "Okay! See you in ${snoozeMinutes.value} min 💤" else "I'll remind you in ${snoozeMinutes.value} min!")
         }
 
         override fun skip() {
@@ -359,6 +371,7 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
                 val glass by glassMl.collectAsState()
                 val r by reaction.collectAsState()
                 val a by appearance.collectAsState()
+                val snooze by snoozeMinutes.collectAsState()
                 val art by artRepository.art.collectAsState()
                 val theme = when (a) {
                     Appearance.SYSTEM -> ThemeMode.SYSTEM
@@ -367,7 +380,7 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
                 }
                 WaterBuddyTheme(theme) {
                     CompositionLocalProvider(LocalPetRive provides art.file(ArtSlots.OLLI_RIVE)) {
-                        l?.let { PeekContent(s, it, e, m, glass, petSize.petDp.dp, r, actions) }
+                        l?.let { PeekContent(s, it, e, m, glass, snooze, petSize.petDp.dp, r, actions) }
                     }
                 }
             }

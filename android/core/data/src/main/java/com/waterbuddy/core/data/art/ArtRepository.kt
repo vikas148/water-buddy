@@ -5,6 +5,8 @@ import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.waterbuddy.core.data.config.ConfigRepository
+import com.waterbuddy.core.data.config.Flag
 import com.waterbuddy.core.network.ApiConfig
 import com.waterbuddy.core.network.ArtApi
 import com.waterbuddy.core.network.PUBLIC
@@ -94,9 +96,11 @@ class ArtSyncWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
     private val repository: ArtRepository,
+    private val config: ConfigRepository,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = try {
-        repository.sync()
+        // Paused from the admin panel: keep the art already downloaded.
+        if (config.isOn(Flag.ART_UPDATES)) repository.sync()
         Result.success()
     } catch (e: IOException) {
         Log.w("ArtSyncWorker", "Art sync failed, will retry: ${e.message}")

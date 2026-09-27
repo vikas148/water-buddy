@@ -1,5 +1,7 @@
 package com.waterbuddy.core.data.domain
 
+import com.waterbuddy.core.data.config.ConfigRepository
+import com.waterbuddy.core.data.config.RemoteConfig
 import com.waterbuddy.core.data.repository.DrinkRepository
 import com.waterbuddy.core.data.settings.SettingsRepository
 import com.waterbuddy.core.model.DrinkLog
@@ -33,12 +35,15 @@ data class TodayStatus(
     val timeOfDay: TimeOfDay,
     val behindSchedule: Boolean,
     val mood: Mood,
+    /** Flags, message packs and settings from the admin panel. */
+    val config: RemoteConfig,
 )
 
 /** Everything the pond, pet and notifications need, recomputed on every log and every minute. */
 class ObserveTodayStatus @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val drinks: DrinkRepository,
+    private val configRepository: ConfigRepository,
     private val clock: Clock,
 ) {
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -48,8 +53,8 @@ class ObserveTodayStatus @Inject constructor(
                 .map { now -> DayWindow.containing(now, settings.wakeTime, settings.sleepTime) }
                 .distinctUntilChanged()
                 .flatMapLatest { window ->
-                    combine(drinks.observeBetween(window.dayStart, window.dayEnd), minuteTicker()) { logs, now ->
-                        build(settings, window, logs, now)
+                    combine(drinks.observeBetween(window.dayStart, window.dayEnd), minuteTicker(), configRepository.config) { logs, now, config ->
+                        build(settings, window, logs, now, config)
                     }
                 }
         }
@@ -60,7 +65,7 @@ class ObserveTodayStatus @Inject constructor(
         val now = LocalDateTime.now(clock)
         val window = DayWindow.containing(now, settings.wakeTime, settings.sleepTime)
         val total = drinks.totalBetween(window.dayStart, window.dayEnd)
-        return build(settings, window, emptyList(), now, totalOverride = total)
+        return build(settings, window, emptyList(), now, configRepository.config.value, totalOverride = total)
     }
 
     private fun build(
@@ -68,15 +73,16 @@ class ObserveTodayStatus @Inject constructor(
         window: DayWindow,
         logs: List<DrinkLog>,
         now: LocalDateTime,
+        config: RemoteConfig,
         totalOverride: Int? = null,
     ): TodayStatus {
         val total = totalOverride ?: logs.sumOf { it.amountMl }
-        val goal = GoalCalculator.dailyGoalMl(settings)
+        val goal = GoalCalculator.dailyGoalMl(settings, config.goal)
         val percent = Hydration.percent(total, goal)
         val timeOfDay = window.timeOfDay(now)
         val behind = Hydration.isBehindSchedule(window, now, total, goal, settings.glassMl)
         val mood = MoodEngine.mood(timeOfDay, percent, behind, streak = 0, minutesSinceLastNudge = null)
-        return TodayStatus(settings, window, logs, total, goal, percent, timeOfDay, behind, mood)
+        return TodayStatus(settings, window, logs, total, goal, percent, timeOfDay, behind, mood, config)
     }
 
     private fun minuteTicker(): Flow<LocalDateTime> = flow {

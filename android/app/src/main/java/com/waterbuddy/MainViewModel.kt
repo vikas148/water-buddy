@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.waterbuddy.core.data.art.ArtRepository
 import com.waterbuddy.core.data.art.LocalArt
+import com.waterbuddy.core.data.config.ConfigRepository
+import com.waterbuddy.core.data.config.RemoteConfig
 import com.waterbuddy.core.data.domain.PeekController
 import com.waterbuddy.core.data.domain.ReminderRescheduler
 import com.waterbuddy.core.data.settings.SettingsRepository
@@ -22,7 +24,11 @@ class MainViewModel @Inject constructor(
     rescheduler: ReminderRescheduler,
     peek: PeekController,
     artRepository: ArtRepository,
+    configRepository: ConfigRepository,
 ) : ViewModel() {
+
+    /** Flags and settings from the admin panel (built-in values until fetched). */
+    val config: StateFlow<RemoteConfig> = configRepository.config
 
     /** Art published from the admin panel (empty until downloaded). */
     val art: StateFlow<LocalArt> = artRepository.art
