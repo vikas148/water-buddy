@@ -19,11 +19,32 @@ interface UserDetail {
   appVersion: number | null;
   goalMl: number | null;
   overlayMode: string;
+  activePet: string;
+  pets: string[];
+  droplets: number;
+  streak: { current: number; best: number };
+  friends: number;
+  nudgesSent7d: number;
+  reportsAgainst: number;
+  openReports: number;
   devices: { appVersion: string | null; osVersion: string | null; lastSeenAt: string }[];
   last14Days: { day: string; ml: number; logs: number }[];
   totals: { logs: number; ml: number; firstLog: string | null; lastLog: string | null };
   notes: { id: string; text: string; createdAt: string; admin: string }[];
   history: { id: string; action: string; reason: string | null; at: string; admin: string | null }[];
+}
+
+function GrantDroplets({ onGrant }: { onGrant: (amount: number) => void }) {
+  const [amount, setAmount] = useState('');
+  const n = Number(amount);
+  return (
+    <div className="mt-3 flex gap-2">
+      <input value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder="Droplets" className={`${inputClass} w-28`} />
+      <Button disabled={!n || n > 5000} onClick={() => onGrant(n)}>
+        Grant Droplets
+      </Button>
+    </div>
+  );
 }
 
 const tone = (s: string) => (s === 'active' ? 'green' : s === 'suspended' ? 'amber' : 'red') as 'green' | 'amber' | 'red';
@@ -59,10 +80,12 @@ export default function UserDetailPage() {
     }
   }
 
-  async function act(action: string, title: string, detail: string, danger = false) {
+  async function act(action: string, title: string, detail: string, danger = false, amount?: number) {
     const reason = await ask(title, { detail, danger });
     if (!reason) return;
-    const result = await run(() => adminFetch<UserDetail | { deleted: true }>(`/users/${id}/actions`, { method: 'POST', body: JSON.stringify({ action, reason }) }));
+    const result = await run(() =>
+      adminFetch<UserDetail | { deleted: true }>(`/users/${id}/actions`, { method: 'POST', body: JSON.stringify({ action, reason, amount }) }),
+    );
     if (!result) return;
     if ('deleted' in result) router.push('/users');
     else setData(result);
@@ -144,6 +167,26 @@ export default function UserDetailPage() {
               </ul>
             </Card>
             <Card>
+              <h2 className="mb-2 font-medium">Buddies & friends</h2>
+              <Row label="Droplets">{u.droplets.toLocaleString()}</Row>
+              <Row label="Streak (now / best)">
+                {u.streak.current} / {u.streak.best} days
+              </Row>
+              <Row label="In their pond">{u.activePet}</Row>
+              <Row label="Buddies">{u.pets.join(', ')}</Row>
+              <Row label="Friends">{u.friends}</Row>
+              <Row label="Nudges sent (7 days)">{u.nudgesSent7d}</Row>
+              <Row label="Reports about them">
+                {u.reportsAgainst}
+                {u.openReports > 0 && (
+                  <Link href="/moderation" className="ml-2 text-blue-700 hover:underline">
+                    {u.openReports} open
+                  </Link>
+                )}
+              </Row>
+              <GrantDroplets onGrant={(amount) => act('grant-droplets', `Give ${amount} Droplets?`, 'They show up in their Collection straight away.', false, amount)} />
+            </Card>
+            <Card>
               <h2 className="mb-3 font-medium">Actions</h2>
               <div className="flex flex-wrap gap-2">
                 {u.status === 'active' ? (
@@ -154,6 +197,7 @@ export default function UserDetailPage() {
                 <Button onClick={() => act('force-logout', 'Sign them out everywhere?', 'Their session ends within an hour. Anonymous accounts start fresh after this.')}>
                   Force logout
                 </Button>
+                <Button onClick={() => act('clear-name', 'Clear their name?', 'Friends see "A friend" until they pick a new one.')}>Clear name</Button>
                 {(role === 'owner' || role === 'admin') && (
                   <Button variant="danger" onClick={() => act('delete', 'Delete this account and all its data?', 'This cannot be undone.', true)}>
                     Delete account
