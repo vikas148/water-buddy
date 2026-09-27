@@ -12,7 +12,7 @@ const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await client.connect();
 await client.query(
   `INSERT INTO admin_users (email, role) VALUES (lower($1), $2)
-   ON CONFLICT (email) DO UPDATE SET role = EXCLUDED.role`,
+   ON CONFLICT (email) DO UPDATE SET role = EXCLUDED.role, removed_at = NULL`,
   [email, role],
 );
 console.log(`${email.toLowerCase()} is now ${role}`);

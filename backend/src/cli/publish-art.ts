@@ -21,7 +21,7 @@ async function main() {
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error'] });
   try {
     const { rows } = await app.get<Pool>(PG_POOL).query<AdminUser>(
-      'SELECT id, email, role FROM admin_users WHERE lower(email) = lower($1)',
+      'SELECT id, email, role FROM admin_users WHERE lower(email) = lower($1) AND removed_at IS NULL',
       [email],
     );
     if (!rows[0]) throw new Error(`${email} is not an admin (npm run admin:add -- ${email} owner)`);

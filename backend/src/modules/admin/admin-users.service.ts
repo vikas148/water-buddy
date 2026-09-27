@@ -1,0 +1,153 @@
+import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Pool } from 'pg';
+import { AuditService } from '../../common/audit/audit.service';
+import { AdminUser } from '../../common/guards/admin-auth.guard';
+import { PG_POOL } from '../../infra/database/database.module';
+import { AccountAdmin } from '../../infra/firebase/token-verifier';
+import { UsersService } from '../users/users.service';
+
+export const USER_ACTIONS = ['suspend', 'unsuspend', 'force-logout', 'delete'] as const;
+export type UserAction = (typeof USER_ACTIONS)[number];
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** "Vikas" -> "V****". Personal fields are masked unless someone reveals them with a reason. */
+export function mask(value: string | null): string | null {
+  if (!value) return value;
+  return value[0] + '*'.repeat(Math.min(Math.max(value.length - 1, 3), 8));
+}
+
+/** Support tools: find a user, see what happened, act with a reason. Everything is audited. */
+@Injectable()
+export class AdminUsersService {
+  constructor(
+    @Inject(PG_POOL) private readonly db: Pool,
+    private readonly audit: AuditService,
+    private readonly users: UsersService,
+    private readonly accounts: AccountAdmin,
+  ) {}
+
+  async search(q: string | undefined, status: string | undefined) {
+    const term = q?.trim() || null;
+    const { rows } = await this.db.query(
+      `SELECT u.id, u.name, u.country, u.status, u.created_at, u.last_seen_at, u.app_version,
+              (SELECT count(*) FROM drink_logs d WHERE d.user_id = u.id AND d.deleted_at IS NULL)::int AS logs
+       FROM users u
+       WHERE ($1::text IS NULL
+              OR u.id = $2::uuid
+              OR u.firebase_uid = $1
+              OR u.name ILIKE '%' || $1 || '%')
+         AND ($3::text IS NULL OR u.status = $3)
+       ORDER BY u.created_at DESC
+       LIMIT 50`,
+      // The ID goes in its own parameter: casting arbitrary search text to uuid would fail.
+      [term, term !== null && UUID.test(term) ? term : null, status || null],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      name: mask(r.name),
+      country: r.country,
+      status: r.status,
+      createdAt: r.created_at,
+      lastSeenAt: r.last_seen_at,
+      appVersion: r.app_version,
+      logs: r.logs,
+    }));
+  }
+
+  private async row(id: string) {
+    if (!UUID.test(id)) throw new NotFoundException('No such user');
+    const { rows } = await this.db.query('SELECT * FROM users WHERE id = $1', [id]);
+    if (!rows[0]) throw new NotFoundException('No such user');
+    return rows[0];
+  }
+
+  async detail(id: string) {
+    const u = await this.row(id);
+    const [devices, days, totals, notes, history] = await Promise.all([
+      this.db.query('SELECT app_version, os_version, last_seen_at FROM devices WHERE user_id = $1 ORDER BY last_seen_at DESC', [id]),
+      this.db.query(
+        `SELECT to_char((logged_at AT TIME ZONE $2)::date, 'YYYY-MM-DD') AS day, sum(amount_ml)::int AS ml, count(*)::int AS logs
+         FROM drink_logs WHERE user_id = $1 AND deleted_at IS NULL AND logged_at > now() - interval '14 days'
+         GROUP BY 1 ORDER BY 1`,
+        [id, u.tz],
+      ),
+      this.db.query(
+        `SELECT count(*)::int AS logs, COALESCE(sum(amount_ml), 0)::int AS ml, min(logged_at) AS first_log, max(logged_at) AS last_log
+         FROM drink_logs WHERE user_id = $1 AND deleted_at IS NULL`,
+        [id],
+      ),
+      this.db.query(
+        `SELECT n.id, n.text, n.created_at, a.email AS admin FROM support_notes n JOIN admin_users a ON a.id = n.admin_id
+         WHERE n.user_id = $1 ORDER BY n.created_at DESC LIMIT 50`,
+        [id],
+      ),
+      this.db.query(
+        `SELECT l.id, l.action, l.reason, l.at, a.email AS admin FROM audit_log l LEFT JOIN admin_users a ON a.id = l.admin_id
+         WHERE l.target = $1 ORDER BY l.at DESC LIMIT 50`,
+        [`user:${id}`],
+      ),
+    ]);
+    return {
+      id: u.id,
+      name: mask(u.name),
+      city: mask(u.city),
+      country: u.country,
+      tz: u.tz,
+      status: u.status,
+      createdAt: u.created_at,
+      lastSeenAt: u.last_seen_at,
+      appVersion: u.app_version,
+      goalMl: u.goal_ml,
+      overlayMode: u.overlay_mode,
+      devices: devices.rows.map((d) => ({ appVersion: d.app_version, osVersion: d.os_version, lastSeenAt: d.last_seen_at })),
+      last14Days: days.rows,
+      totals: { logs: totals.rows[0].logs, ml: totals.rows[0].ml, firstLog: totals.rows[0].first_log, lastLog: totals.rows[0].last_log },
+      notes: notes.rows.map((n) => ({ id: String(n.id), text: n.text, createdAt: n.created_at, admin: n.admin })),
+      history: history.rows.map((h) => ({ id: String(h.id), action: h.action, reason: h.reason, at: h.at, admin: h.admin })),
+    };
+  }
+
+  /** Shows the unmasked personal fields; the reason is logged. */
+  async reveal(id: string, reason: string, admin: AdminUser) {
+    const u = await this.row(id);
+    await this.audit.record({ adminId: admin.id, action: 'user.reveal', target: `user:${id}`, reason });
+    return { name: u.name, city: u.city, firebaseUid: u.firebase_uid };
+  }
+
+  async act(id: string, action: UserAction, reason: string, admin: AdminUser) {
+    const u = await this.row(id);
+    if (action === 'delete' && admin.role !== 'owner' && admin.role !== 'admin') {
+      throw new ForbiddenException('Only owners and admins can delete accounts');
+    }
+    switch (action) {
+      case 'suspend':
+      case 'unsuspend': {
+        const status = action === 'suspend' ? 'suspended' : 'active';
+        if (u.status === status) throw new BadRequestException(`The account is already ${status}`);
+        await this.db.query('UPDATE users SET status = $2 WHERE id = $1', [id, status]);
+        await this.audit.record({ adminId: admin.id, action: `user.${action}`, target: `user:${id}`, reason, before: { status: u.status }, after: { status } });
+        break;
+      }
+      case 'force-logout':
+        await this.accounts.revokeSessions(u.firebase_uid);
+        await this.audit.record({ adminId: admin.id, action: 'user.force-logout', target: `user:${id}`, reason });
+        break;
+      case 'delete':
+        // Recorded first: after deletion there is nothing left to point at.
+        await this.audit.record({ adminId: admin.id, action: 'user.delete', target: `user:${id}`, reason, before: { status: u.status, createdAt: u.created_at } });
+        await this.users.deleteAccount(id);
+        return { deleted: true };
+    }
+    return this.detail(id);
+  }
+
+  async addNote(id: string, text: string, admin: AdminUser) {
+    await this.row(id);
+    const clean = text.trim();
+    if (!clean) throw new BadRequestException('Write the note first');
+    await this.db.query('INSERT INTO support_notes (user_id, admin_id, text) VALUES ($1, $2, $3)', [id, admin.id, clean]);
+    await this.audit.record({ adminId: admin.id, action: 'user.note', target: `user:${id}` });
+    return this.detail(id);
+  }
+}

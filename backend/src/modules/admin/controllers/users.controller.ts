@@ -1,26 +1,61 @@
-import { Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { AdminAuthGuard } from '../../../common/guards/admin-auth.guard';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { IsIn, IsString, MaxLength, MinLength } from 'class-validator';
+import { CurrentAdmin } from '../../../common/decorators/current-admin.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
+import { AdminAuthGuard, AdminUser } from '../../../common/guards/admin-auth.guard';
+import { AdminUsersService, USER_ACTIONS, UserAction } from '../admin-users.service';
 
+class ReasonDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(300)
+  reason: string;
+}
+
+class ActionDto extends ReasonDto {
+  @IsIn(USER_ACTIONS)
+  action: UserAction;
+}
+
+class NoteDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(2000)
+  text: string;
+}
+
+/** Support: search, profile (personal fields masked), actions with a reason, notes. */
 @UseGuards(AdminAuthGuard)
+@Roles('owner', 'admin', 'support')
 @Controller('admin/users')
 export class AdminUsersController {
+  constructor(private readonly users: AdminUsersService) {}
+
   @Get()
-  @Roles('owner', 'admin', 'support')
-  search(@Query('q') q: string) {
-    return [];
+  search(@Query('q') q?: string, @Query('status') status?: string) {
+    return this.users.search(q, status);
   }
 
   @Get(':id')
-  @Roles('owner', 'admin', 'support')
   get(@Param('id') id: string) {
-    return {};
+    return this.users.detail(id);
   }
 
-  /** suspend | unsuspend | reset-streak | grant-droplets | grant-premium | force-logout | delete. Reason required. */
+  @Post(':id/reveal')
+  @HttpCode(200)
+  reveal(@Param('id') id: string, @Body() body: ReasonDto, @CurrentAdmin() admin: AdminUser) {
+    return this.users.reveal(id, body.reason, admin);
+  }
+
+  /** suspend | unsuspend | force-logout | delete (delete: owner and admin only). */
   @Post(':id/actions')
-  @Roles('owner', 'admin', 'support')
-  act(@Param('id') id: string) {
-    return {};
+  @HttpCode(200)
+  act(@Param('id') id: string, @Body() body: ActionDto, @CurrentAdmin() admin: AdminUser) {
+    return this.users.act(id, body.action, body.reason, admin);
+  }
+
+  @Post(':id/notes')
+  note(@Param('id') id: string, @Body() body: NoteDto, @CurrentAdmin() admin: AdminUser) {
+    return this.users.addNote(id, body.text, admin);
   }
 }

@@ -39,7 +39,7 @@ export class AdminAuthGuard implements CanActivate {
     if (!email) throw new ForbiddenException('Sign in with a verified Google account');
 
     const { rows } = await this.db.query<{ id: string; role: AdminRole }>(
-      'SELECT id, role FROM admin_users WHERE lower(email) = lower($1)',
+      'SELECT id, role FROM admin_users WHERE lower(email) = lower($1) AND removed_at IS NULL',
       [email],
     );
     const admin = rows[0];
