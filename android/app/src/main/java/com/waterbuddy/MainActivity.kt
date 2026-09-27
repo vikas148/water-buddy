@@ -11,6 +11,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.waterbuddy.core.designsystem.ThemeMode
 import com.waterbuddy.core.designsystem.WaterBuddyTheme
 import com.waterbuddy.core.model.Appearance
+import com.waterbuddy.art.ProvideArt
 import com.waterbuddy.navigation.WaterBuddyNavHost
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -28,10 +29,13 @@ class MainActivity : ComponentActivity() {
                 Appearance.LIGHT -> ThemeMode.LIGHT
                 Appearance.DARK -> ThemeMode.DARK
             }
+            val art by viewModel.art.collectAsStateWithLifecycle()
             WaterBuddyTheme(mode) {
-                Surface {
-                    val start by viewModel.start.collectAsStateWithLifecycle()
-                    start?.let { WaterBuddyNavHost(startDestination = it) }
+                ProvideArt(art) {
+                    Surface {
+                        val start by viewModel.start.collectAsStateWithLifecycle()
+                        start?.let { WaterBuddyNavHost(startDestination = it) }
+                    }
                 }
             }
         }

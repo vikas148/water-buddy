@@ -9,6 +9,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.waterbuddy.core.data.art.ArtSyncWorker
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Duration
 import javax.inject.Inject
@@ -33,7 +34,7 @@ class SyncScheduler @Inject constructor(@ApplicationContext private val context:
         workManager.enqueueUniqueWork(ONE_TIME, ExistingWorkPolicy.KEEP, request)
     }
 
-    /** Random 0-5 min delay spreads the morning rush; the periodic job is a backstop. */
+    /** Random 0-5 min delay spreads the morning rush; the periodic jobs are a backstop. */
     fun onAppStart() {
         requestSync(Duration.ofSeconds(Random.nextLong(0, MAX_START_JITTER_S)))
         workManager.enqueueUniquePeriodicWork(
@@ -41,11 +42,27 @@ class SyncScheduler @Inject constructor(@ApplicationContext private val context:
             ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<SyncWorker>(Duration.ofHours(3)).setConstraints(online).build(),
         )
+        // New art from the admin panel: check at every app start and twice a day.
+        workManager.enqueueUniqueWork(
+            ART,
+            ExistingWorkPolicy.KEEP,
+            OneTimeWorkRequestBuilder<ArtSyncWorker>()
+                .setConstraints(online)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, Duration.ofSeconds(30))
+                .build(),
+        )
+        workManager.enqueueUniquePeriodicWork(
+            ART_PERIODIC,
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<ArtSyncWorker>(Duration.ofHours(12)).setConstraints(online).build(),
+        )
     }
 
     private companion object {
         const val ONE_TIME = "log-sync"
         const val PERIODIC = "log-sync-periodic"
+        const val ART = "art-sync"
+        const val ART_PERIODIC = "art-sync-periodic"
         val AFTER_LOG_DELAY: Duration = Duration.ofMinutes(2)
         const val MAX_START_JITTER_S = 300L
     }

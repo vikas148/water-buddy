@@ -10,13 +10,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -43,15 +47,55 @@ fun PondScene(
     } else {
         0f to 0.5f
     }
+    val art = LocalPondLayers.current
     Canvas(modifier) {
-        drawSky(night)
-        drawHills(night)
-        drawWaterfall(level, phase.first, night)
-        drawFoliage(night)
-        drawWater(level, phase.first, night)
-        drawLilyPads(level, phase.first)
+        // Each layer uses the artist's image when one is published, otherwise the drawing.
+        art?.sky?.let { drawCover(it) } ?: drawSky(night)
+        art?.far?.let { drawCover(it) } ?: run {
+            drawHills(night)
+            drawWaterfall(level, phase.first, night)
+            drawFoliage(night)
+        }
+        art?.water?.let { drawWaterLayer(it, level) } ?: drawWater(level, phase.first, night)
+        art?.front?.let { drawBottom(it) } ?: drawLilyPads(level, phase.first)
         drawSparkles(level, phase.second, night)
     }
+}
+
+/**
+ * Pond art published from the admin panel (docs/design/artist-brief.md, section 4).
+ * Any layer may be missing; missing layers are drawn in code.
+ */
+class PondLayers(val sky: ImageBitmap?, val far: ImageBitmap?, val water: ImageBitmap?, val front: ImageBitmap?)
+
+val LocalPondLayers = staticCompositionLocalOf<PondLayers?> { null }
+
+/** Scales to fill the whole area, cropping the overflow (like CSS background-size: cover). */
+private fun DrawScope.drawCover(image: ImageBitmap) {
+    val scale = maxOf(size.width / image.width, size.height / image.height)
+    val srcW = (size.width / scale).toInt().coerceAtMost(image.width)
+    val srcH = (size.height / scale).toInt().coerceAtMost(image.height)
+    drawImage(
+        image,
+        srcOffset = IntOffset((image.width - srcW) / 2, (image.height - srcH) / 2),
+        srcSize = IntSize(srcW, srcH),
+        dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+    )
+}
+
+/** The artist draws the surface halfway down the water image; the app slides it to the level. */
+private fun DrawScope.drawWaterLayer(image: ImageBitmap, waterTop: Float) {
+    val scale = size.width / image.width
+    val h = image.height * scale
+    val top = size.height * waterTop - h / 2
+    drawImage(image, dstOffset = IntOffset(0, top.toInt()), dstSize = IntSize(size.width.toInt(), h.toInt()))
+}
+
+/** Scaled to the full width and anchored to the bottom (plants in front). */
+private fun DrawScope.drawBottom(image: ImageBitmap) {
+    val scale = size.width / image.width
+    val h = image.height * scale
+    drawImage(image, dstOffset = IntOffset(0, (size.height - h).toInt()), dstSize = IntSize(size.width.toInt(), h.toInt()))
 }
 
 private fun DrawScope.drawSky(night: Boolean) {

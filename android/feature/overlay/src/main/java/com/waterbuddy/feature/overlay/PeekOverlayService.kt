@@ -20,6 +20,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import androidx.annotation.RequiresApi
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
@@ -38,12 +39,15 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.waterbuddy.core.data.art.ArtRepository
+import com.waterbuddy.core.data.art.ArtSlots
 import com.waterbuddy.core.data.domain.LogDrink
 import com.waterbuddy.core.data.domain.ObserveTodayStatus
 import com.waterbuddy.core.data.settings.SettingsRepository
 import com.waterbuddy.core.model.LogSource
 import com.waterbuddy.core.model.Mood
 import com.waterbuddy.core.model.OverlayMode
+import com.waterbuddy.feature.pet.LocalPetRive
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlin.math.hypot
@@ -68,6 +72,7 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
     @Inject lateinit var observeToday: ObserveTodayStatus
     @Inject lateinit var logDrink: LogDrink
     @Inject lateinit var settings: SettingsRepository
+    @Inject lateinit var artRepository: ArtRepository
 
     private val savedStateController = SavedStateRegistryController.create(this)
     override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
@@ -200,7 +205,9 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
             dp(windowWidth(PeekState.PEEK).value),
             dp(WINDOW_HEIGHT.value),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            // Hardware acceleration is off by default for windows added from a service; the
+            // Rive pet draws into a TextureView, which needs it.
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -214,7 +221,10 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
                 val m by mood.collectAsState()
                 val right by onRightEdge.collectAsState()
                 val glass by glassMl.collectAsState()
-                PeekContent(s, m, right, glass, onTap = ::onTap)
+                val art by artRepository.art.collectAsState()
+                CompositionLocalProvider(LocalPetRive provides art.file(ArtSlots.OLLI_RIVE)) {
+                    PeekContent(s, m, right, glass, onTap = ::onTap)
+                }
             }
             setOnTouchListener(DragOrTap())
         }

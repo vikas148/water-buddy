@@ -12,7 +12,8 @@
     "lint": "eslint \"src/**/*.ts\"",
     "test": "jest",
     "test:e2e": "jest --config test/jest-e2e.json --runInBand",
-    "admin:add": "node scripts/add-admin.mjs"
+    "admin:add": "node scripts/add-admin.mjs",
+    "art:publish": "node dist/cli/publish-art.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1141.0",

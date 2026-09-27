@@ -8,6 +8,11 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.waterbuddy.core.data.domain.TodayStatus
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import com.waterbuddy.core.data.art.ArtRepository
+import com.waterbuddy.core.data.art.ArtSlots
+import com.waterbuddy.core.model.Mood
 import com.waterbuddy.core.mood.MessagePacks
 import com.waterbuddy.feature.pet.petBitmap
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -17,6 +22,7 @@ import javax.inject.Singleton
 @Singleton
 class ReminderNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val art: ArtRepository,
 ) {
     private val manager = NotificationManagerCompat.from(context)
 
@@ -35,7 +41,7 @@ class ReminderNotifier @Inject constructor(
         val message = MessagePacks.pick(status.mood, snoozes)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_drop)
-            .setLargeIcon(petBitmap(status.mood, AVATAR_PX))
+            .setLargeIcon(avatar(status.mood))
             .setContentTitle("Time for a glass of water!")
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
@@ -56,6 +62,17 @@ class ReminderNotifier @Inject constructor(
     }
 
     fun dismiss() = manager.cancel(NOTIFICATION_ID)
+
+    /** The artist's avatar from the admin panel if published, otherwise the built-in drawing. */
+    private fun avatar(mood: Mood): Bitmap {
+        val slot = when (mood) {
+            Mood.SLEEPY -> ArtSlots.AVATAR_SLEEPY
+            Mood.THIRSTY, Mood.DUSTY, Mood.TIRED -> ArtSlots.AVATAR_THIRSTY
+            else -> ArtSlots.AVATAR_HAPPY
+        }
+        return art.art.value.file(slot)?.let { runCatching { BitmapFactory.decodeFile(it.path) }.getOrNull() }
+            ?: petBitmap(mood, AVATAR_PX)
+    }
 
     private fun actionIntent(action: String): PendingIntent = PendingIntent.getBroadcast(
         context,

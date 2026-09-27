@@ -2,6 +2,8 @@ package com.waterbuddy
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.waterbuddy.core.data.art.ArtRepository
+import com.waterbuddy.core.data.art.LocalArt
 import com.waterbuddy.core.data.domain.PeekController
 import com.waterbuddy.core.data.domain.ReminderRescheduler
 import com.waterbuddy.core.data.settings.SettingsRepository
@@ -19,7 +21,11 @@ class MainViewModel @Inject constructor(
     settings: SettingsRepository,
     rescheduler: ReminderRescheduler,
     peek: PeekController,
+    artRepository: ArtRepository,
 ) : ViewModel() {
+
+    /** Art published from the admin panel (empty until downloaded). */
+    val art: StateFlow<LocalArt> = artRepository.art
 
     /** Null while loading; then the route to open first. */
     private val _start = MutableStateFlow<String?>(null)
