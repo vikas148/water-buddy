@@ -36,6 +36,20 @@ const pond = (layer: string, label: string, description: string): ArtSlot => ({
   size: { width: 1080, height: 2340 },
 });
 
+/** Collection buddies: same artboard, state machine and inputs as Olli (see the artist brief). */
+function buddy(slug: string, name: string, note = ''): ArtSlot[] {
+  return [
+    {
+      key: `buddy.${slug}.rive`,
+      group: 'Buddies (collection)',
+      label: `${name} (Rive)`,
+      description: `Rive file for ${name}, with the "Olli" artboard and state machine names like Olli's file. ${note}`.trim(),
+      kinds: ['riv'],
+      maxBytes: 3 * MB,
+    },
+  ];
+}
+
 export const ART_SLOTS: ArtSlot[] = [
   {
     key: 'olli.rive',
@@ -52,6 +66,12 @@ export const ART_SLOTS: ArtSlot[] = [
   pond('far', 'Hills and waterfall', 'Middle layer behind the water. Transparent where the sky shows.'),
   pond('water', 'Water', 'The pond water. The app moves it up as the user drinks. Transparent above the surface.'),
   pond('front', 'Plants in front', 'Lily pads and plants in front of Olli. Transparent elsewhere.'),
+  ...buddy('froggy', 'Froggy', 'Starts as a tadpole: use a boolean input "grownUp" in the state machine for the frog.'),
+  ...buddy('bunny', 'Bunny'),
+  ...buddy('kitten', 'Kitten'),
+  ...buddy('duckling', 'Ducky', 'Starts as a duckling: use a boolean input "grownUp" in the state machine for the duck.'),
+  ...buddy('axolotl', 'Axolotl'),
+  ...buddy('koi', 'Koi'),
 ];
 
 export const SLOTS_BY_KEY = new Map(ART_SLOTS.map((s) => [s.key, s]));

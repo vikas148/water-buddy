@@ -231,6 +231,8 @@ describe('admin v1: flags, messages, config, users, admins (e2e)', () => {
       expect(updated.body).toMatchObject({ goalMl: 2600, wakeTime: '07:00', sleepTime: '23:00', weightKg: 70.5, activity: 'HIGH', overlayMode: 'ALWAYS_PEEK' });
       await http().patch('/v1/me').set(as('me')).send({ wakeTime: '7am' }).expect(400);
       await http().patch('/v1/me').set(as('me')).send({ tz: 'Mars/Olympus' }).expect(400);
+      // Android still says Asia/Calcutta; it's stored under the name every database knows.
+      expect((await http().patch('/v1/me').set(as('me')).send({ tz: 'Asia/Calcutta' }).expect(200)).body.tz).toBe('Asia/Kolkata');
       await http().patch('/v1/me').set(as('me')).send({ goalMl: null }).expect(200);
       await http().delete('/v1/me').set(as('me')).expect(200);
       expect(accounts.deleted).toEqual(['me']);

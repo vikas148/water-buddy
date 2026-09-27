@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 import { AccountAdmin } from '../../infra/firebase/token-verifier';
 import { PG_POOL } from '../../infra/database/database.module';
 import { checkName, cleanName } from '../../common/names';
+import { resolveTimeZone } from '../../common/timezones';
 import { isValidTimeZone } from '../auth/auth.service';
 import { ProgressService } from '../logs/progress.service';
 
@@ -86,7 +87,17 @@ export class UsersService {
   }
 
   async updateMe(userId: string, patch: ProfilePatch): Promise<Profile> {
-    if (patch.tz !== undefined && (!patch.tz || !isValidTimeZone(patch.tz))) throw new BadRequestException('Unknown time zone');
+    if (patch.tz !== undefined) {
+      if (!patch.tz || !isValidTimeZone(patch.tz)) throw new BadRequestException('Unknown time zone');
+      // Old names become current ones; a zone the database can't use is left out, not an error.
+      const tz = await resolveTimeZone(this.db, patch.tz);
+      if (tz) patch = { ...patch, tz };
+      else {
+        this.log.warn(`Ignoring time zone ${patch.tz} for ${userId}: unknown to the database`);
+        const { tz: _dropped, ...rest } = patch;
+        patch = rest;
+      }
+    }
     if (typeof patch.name === 'string') {
       const problem = checkName(patch.name);
       if (problem) throw new BadRequestException(problem);

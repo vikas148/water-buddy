@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Pool } from 'pg';
 import { AuthUser } from '../../common/guards/firebase-auth.guard';
+import { resolveTimeZone } from '../../common/timezones';
 import { PG_POOL } from '../../infra/database/database.module';
 import type { SessionDto } from './auth.controller';
 
@@ -9,9 +10,8 @@ export class AuthService {
   constructor(@Inject(PG_POOL) private readonly db: Pool) {}
 
   async createSession(user: AuthUser, body: SessionDto) {
-    if (body.tz && isValidTimeZone(body.tz)) {
-      await this.db.query('UPDATE users SET tz = $2 WHERE id = $1 AND tz IS DISTINCT FROM $2', [user.id, body.tz]);
-    }
+    const tz = body.tz && isValidTimeZone(body.tz) ? await resolveTimeZone(this.db, body.tz) : null;
+    if (tz) await this.db.query('UPDATE users SET tz = $2 WHERE id = $1 AND tz IS DISTINCT FROM $2', [user.id, tz]);
     return { userId: user.id };
   }
 }
