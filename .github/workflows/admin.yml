@@ -27,6 +27,7 @@ jobs:
     steps:
       - name: Check deploy settings
         id: ready
+        working-directory: .  # runs before checkout, when the project folder doesn't exist yet
         run: |
           if [ -n "$GCP_SA_KEY" ] && [ -n "$PROJECT" ]; then echo "go=true" >> "$GITHUB_OUTPUT"
           else echo "Deploy skipped: set the GCP_SA_KEY secret and GCP_PROJECT_ID variable (infra/README.md)."; fi
