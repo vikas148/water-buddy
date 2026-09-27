@@ -225,8 +225,7 @@ fun MoreScreen(
         // Selectable, so people can copy the Support ID into an email.
         SelectionContainer {
             Text(
-                "Water Buddy ${BuildConfig.VERSION_NAME}" + (viewModel.supportId?.let { "
-Support ID: $it" } ?: ""),
+                "Water Buddy ${BuildConfig.VERSION_NAME}" + (viewModel.supportId?.let { "\nSupport ID: $it" } ?: ""),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
