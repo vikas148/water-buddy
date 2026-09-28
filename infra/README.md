@@ -144,6 +144,13 @@ Each push to `main` then uploads a new build to internal testing with a higher v
      --headers="X-Cron-Token=$(gcloud secrets versions access latest --secret=cron-token)"
    ```
 5. To test without being charged, add your Google account under Play Console → Settings → License testing.
+   Purchases only work in a build installed from Play (the internal test track is fine), not a sideloaded debug build.
+6. The paywall promises Premium buddies: before switching Premium on, mark at least one buddy "Premium only"
+   in the admin panel (Pet catalog). Premium users still adopt it with Droplets.
+7. Seasonal pond art from the artist goes in the admin panel's Art page under "Pond scene (Cherry blossom)",
+   "(Autumn)" and "(Winter)". Until a theme has art, the app draws it.
+8. Experiments (admin panel → Experiments): `paywall_plan` picks which plan starts selected, `trial_length`
+   which trial offer is shown. Both start off; turn them on once the subscription exists.
 
 ## Testing a release build locally
 

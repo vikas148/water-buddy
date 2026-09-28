@@ -38,7 +38,9 @@ fun PondScene(
     night: Boolean = false,
     animate: Boolean = true,
     decor: Set<String> = LocalPondDecor.current,
+    theme: PondTheme = LocalPondTheme.current,
 ) {
+    val palette = theme.palette()
     val level by animateFloatAsState(waterTop, tween(900), label = "water")
     val phase = if (animate) {
         val t = rememberInfiniteTransition(label = "pond")
@@ -51,13 +53,14 @@ fun PondScene(
     val art = LocalPondLayers.current
     Canvas(modifier) {
         // Each layer uses the artist's image when one is published, otherwise the drawing.
-        art?.sky?.let { drawCover(it) } ?: drawSky(night)
+        art?.sky?.let { drawCover(it) } ?: drawSky(night, palette)
         drawDecorBack(decor)
         art?.far?.let { drawCover(it) } ?: run {
-            drawHills(night)
+            drawHills(night, palette)
             drawWaterfall(level, phase.first, night)
-            drawFoliage(night)
+            drawFoliage(night, palette)
         }
+        drawSeasonParticles(theme, phase.first, level)
         art?.water?.let { drawWaterLayer(it, level) } ?: drawWater(level, phase.first, night)
         art?.front?.let { drawBottom(it) } ?: drawLilyPads(level, phase.first)
         drawDecorFront(decor, level, phase.first, phase.second, night)
@@ -101,11 +104,11 @@ private fun DrawScope.drawBottom(image: ImageBitmap) {
     drawImage(image, dstOffset = IntOffset(0, (size.height - h).toInt()), dstSize = IntSize(size.width.toInt(), h.toInt()))
 }
 
-private fun DrawScope.drawSky(night: Boolean) {
+private fun DrawScope.drawSky(night: Boolean, palette: PondPalette) {
     val colors = if (night) {
         listOf(Color(0xFF0E1A3A), Color(0xFF233B6E), Color(0xFF3E5C8F))
     } else {
-        listOf(Color(0xFFB9E3FF), Color(0xFFDDF3F4), Color(0xFFFFF4DC))
+        palette.sky
     }
     drawRect(Brush.verticalGradient(colors))
     if (night) {
@@ -140,10 +143,10 @@ private fun DrawScope.hill(baseY: Float, amp: Float, waves: Float, shift: Float,
     drawPath(path, color)
 }
 
-private fun DrawScope.drawHills(night: Boolean) {
+private fun DrawScope.drawHills(night: Boolean, palette: PondPalette) {
     val h = size.height
-    hill(h * 0.40f, h * 0.10f, 1.6f, 0.2f, if (night) Color(0xFF2C4B6B) else Color(0xFFA8D7C0))
-    hill(h * 0.50f, h * 0.08f, 2.3f, 1.1f, if (night) Color(0xFF24445A) else Color(0xFF7CC39C))
+    hill(h * 0.40f, h * 0.10f, 1.6f, 0.2f, if (night) Color(0xFF2C4B6B) else palette.farHill)
+    hill(h * 0.50f, h * 0.08f, 2.3f, 1.1f, if (night) Color(0xFF24445A) else palette.nearHill)
 }
 
 private fun DrawScope.drawWaterfall(waterTop: Float, phase: Float, night: Boolean) {
@@ -173,12 +176,12 @@ private fun DrawScope.drawWaterfall(waterTop: Float, phase: Float, night: Boolea
     drawOval(Color.White.copy(alpha = 0.75f), topLeft = Offset(left - w * 0.05f, bottom - h * 0.02f), size = Size((right - left) + w * 0.1f, h * 0.045f))
 }
 
-private fun DrawScope.drawFoliage(night: Boolean) {
+private fun DrawScope.drawFoliage(night: Boolean, palette: PondPalette) {
     val w = size.width
     val h = size.height
-    val dark = if (night) Color(0xFF1C3B3A) else Color(0xFF3E9467)
-    val mid = if (night) Color(0xFF24504A) else Color(0xFF58AE7C)
-    val light = if (night) Color(0xFF2E6157) else Color(0xFF7FCB95)
+    val dark = if (night) Color(0xFF1C3B3A) else palette.treeDark
+    val mid = if (night) Color(0xFF24504A) else palette.treeMid
+    val light = if (night) Color(0xFF2E6157) else palette.treeLight
     // Kept low and at the edges so text on the sky stays readable.
     // Left cluster.
     drawCircle(dark, w * 0.17f, Offset(-w * 0.02f, h * 0.50f))

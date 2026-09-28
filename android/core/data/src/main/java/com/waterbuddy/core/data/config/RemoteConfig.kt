@@ -25,9 +25,15 @@ enum class Flag(val key: String, val default: Boolean) {
     COLLECTION("collection", false),
 }
 
+/** Premium: from a Play subscription or a promo granted in the admin panel. */
+data class Premium(val active: Boolean = false, val until: String? = null, val plan: String? = null, val inTrial: Boolean = false, val autoRenew: Boolean = false)
+
 /** What the app reads from GET /v1/config, with the built-in values filled in for anything missing. */
 data class RemoteConfig(
     private val flags: Map<String, Boolean> = emptyMap(),
+    /** This user's variant in each running experiment (see the admin panel's Experiments). */
+    val experiments: Map<String, String> = emptyMap(),
+    val premium: Premium = Premium(),
     /** Builds below this version code must update. */
     val minSupportedVersion: Int = 1,
     /** Shown on the home screen while not null. */
@@ -49,6 +55,8 @@ data class RemoteConfig(
             val defaults = GoalFormula.DEFAULT
             return RemoteConfig(
                 flags = dto.flags,
+                experiments = dto.experiments,
+                premium = dto.premium.let { Premium(it.premium, it.until, it.plan, it.inTrial, it.autoRenew) },
                 minSupportedVersion = s.minSupportedVersion,
                 maintenanceMessage = s.maintenance.message.trim().takeIf { s.maintenance.enabled && it.isNotEmpty() },
                 goal = GoalFormula(

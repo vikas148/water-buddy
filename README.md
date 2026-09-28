@@ -43,7 +43,7 @@ cd backend && npm run test:e2e                   # API against a real Postgres
 ```bash
 docker compose exec postgres psql -U waterbuddy -c "CREATE DATABASE waterbuddy_test"
 DATABASE_URL=postgres://waterbuddy:waterbuddy@localhost:5432/waterbuddy_test npm run migrate
-DATABASE_URL=postgres://waterbuddy:waterbuddy@localhost:5432/waterbuddy_test npm run test:e2e
+npm run test:e2e   # uses waterbuddy_test; refuses any database not ending in _test
 ```
 
 ## Roadmap phases

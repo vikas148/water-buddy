@@ -1,6 +1,8 @@
 package com.waterbuddy.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +19,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Landscape
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Notifications
@@ -63,6 +68,8 @@ import com.waterbuddy.core.network.AuthSession
 import com.waterbuddy.core.data.domain.ObserveHistory
 import com.waterbuddy.core.data.settings.SettingsRepository
 import com.waterbuddy.core.designsystem.FrostedCard
+import com.waterbuddy.core.designsystem.PondTheme
+import com.waterbuddy.core.designsystem.PondThemeSwatch
 import com.waterbuddy.core.designsystem.WaterColors
 import com.waterbuddy.core.model.Appearance
 import com.waterbuddy.core.model.Mood
@@ -84,6 +91,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -138,6 +146,15 @@ class MoreViewModel @Inject constructor(
     fun setAppearance(value: Appearance) {
         viewModelScope.launch { settingsRepository.setAppearance(value) }
     }
+
+    /** The picked seasonal pond (the app shows it only while Premium is on). */
+    val pondTheme: StateFlow<PondTheme> = settingsRepository.pondTheme
+        .map { name -> PondTheme.entries.firstOrNull { it.name == name } ?: PondTheme.DEFAULT }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PondTheme.DEFAULT)
+
+    fun setPondTheme(theme: PondTheme) {
+        viewModelScope.launch { settingsRepository.setPondTheme(theme.name) }
+    }
 }
 
 private val timeFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
@@ -148,6 +165,7 @@ fun MoreScreen(
     onOpenReminders: () -> Unit,
     onOpenPeek: () -> Unit,
     onOpenPet: () -> Unit,
+    onOpenPremium: () -> Unit,
     viewModel: MoreViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -155,6 +173,7 @@ fun MoreScreen(
     val appearance by viewModel.appearance.collectAsStateWithLifecycle()
     val config by viewModel.config.collectAsStateWithLifecycle()
     val deletion by viewModel.deletion.collectAsStateWithLifecycle()
+    val pondTheme by viewModel.pondTheme.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Start over at onboarding in a fresh task once everything is gone.
     LaunchedEffect(deletion) {
@@ -177,6 +196,7 @@ fun MoreScreen(
     ) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         ProfileCard(history, onOpenPet)
+        PremiumCard(config.premium.active, onOpenPremium)
         ReminderHealthBanner()
 
         FrostedCard(Modifier.fillMaxWidth(), padding = 4.dp) {
@@ -220,6 +240,12 @@ fun MoreScreen(
                 }
             }
         }
+
+        PondThemePicker(
+            selected = if (config.premium.active) pondTheme else PondTheme.DEFAULT,
+            premium = config.premium.active,
+            onPick = { t -> if (config.premium.active || t == PondTheme.DEFAULT) viewModel.setPondTheme(t) else onOpenPremium() },
+        )
 
         DeleteAccountSection(deletion, onDelete = viewModel::deleteAccount, onDismissError = viewModel::dismissDeletionError)
 
@@ -265,7 +291,63 @@ private fun ProfileCard(history: History?, onOpenPet: () -> Unit) {
 }
 
 @Composable
-private fun SettingRow(icon: ImageVector, tint: Color, title: String, value: String, onClick: () -> Unit) {
+private fun PremiumCard(active: Boolean, onClick: () -> Unit) {
+    FrostedCard(Modifier.fillMaxWidth(), padding = 4.dp) {
+        SettingRow(
+            Icons.Rounded.AutoAwesome,
+            WaterColors.Sun,
+            if (active) "Premium" else "Get Water Buddy Premium",
+            if (active) "Active" else "",
+            onClick,
+            subtitle = if (active) null else "Seasonal ponds, premium buddies and your year in Stats",
+        )
+    }
+}
+
+/** Seasonal ponds are a Premium perk; Spring (the normal pond) is always free. */
+@Composable
+private fun PondThemePicker(selected: PondTheme, premium: Boolean, onPick: (PondTheme) -> Unit) {
+    FrostedCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconBadge(Icons.Rounded.Landscape, Color(0xFFE58AB2))
+            Text("Pond theme", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            if (!premium) Text("Premium", style = MaterialTheme.typography.labelMedium, color = WaterColors.Sun)
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PondTheme.entries.forEach { t ->
+                val locked = !premium && t != PondTheme.DEFAULT
+                val shape = RoundedCornerShape(14.dp)
+                Column(
+                    Modifier.weight(1f).clip(shape).clickable(role = Role.RadioButton, onClickLabel = t.label) { onPick(t) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(0.8f)
+                            .clip(shape)
+                            .border(if (t == selected) 3.dp else 1.dp, if (t == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, shape),
+                    ) {
+                        PondThemeSwatch(t, Modifier.fillMaxSize())
+                        if (locked) {
+                            Icon(
+                                Icons.Rounded.Lock,
+                                contentDescription = "Premium",
+                                tint = Color.White,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x66000000)).padding(3.dp),
+                            )
+                        }
+                    }
+                    Text(t.label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingRow(icon: ImageVector, tint: Color, title: String, value: String, onClick: () -> Unit, subtitle: String? = null) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -276,7 +358,10 @@ private fun SettingRow(icon: ImageVector, tint: Color, title: String, value: Str
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         IconBadge(icon, tint)
-        Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
         if (value.isNotEmpty()) Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }

@@ -7,7 +7,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import com.waterbuddy.core.designsystem.LocalPondTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.waterbuddy.core.designsystem.ThemeMode
 import com.waterbuddy.core.designsystem.WaterBuddyTheme
@@ -36,15 +38,18 @@ class MainActivity : ComponentActivity() {
             val config by viewModel.config.collectAsStateWithLifecycle()
             val buddy by viewModel.buddy.collectAsStateWithLifecycle()
             val decor by viewModel.decor.collectAsStateWithLifecycle()
+            val pondTheme by viewModel.pondTheme.collectAsStateWithLifecycle()
             WaterBuddyTheme(mode) {
-                ProvideArt(art, buddy, decor) {
-                    Surface {
-                        if (BuildConfig.VERSION_CODE < config.minSupportedVersion) {
-                            UpdateRequiredScreen()
-                        } else {
-                            val start by viewModel.start.collectAsStateWithLifecycle()
-                            val invite by viewModel.inviteCode.collectAsStateWithLifecycle()
-                            start?.let { WaterBuddyNavHost(startDestination = it, inviteCode = invite, onInviteHandled = viewModel::inviteHandled) }
+                ProvideArt(art, buddy, decor, pondTheme) {
+                    CompositionLocalProvider(LocalPondTheme provides pondTheme) {
+                        Surface {
+                            if (BuildConfig.VERSION_CODE < config.minSupportedVersion) {
+                                UpdateRequiredScreen()
+                            } else {
+                                val start by viewModel.start.collectAsStateWithLifecycle()
+                                val invite by viewModel.inviteCode.collectAsStateWithLifecycle()
+                                start?.let { WaterBuddyNavHost(startDestination = it, inviteCode = invite, onInviteHandled = viewModel::inviteHandled) }
+                            }
                         }
                     }
                 }

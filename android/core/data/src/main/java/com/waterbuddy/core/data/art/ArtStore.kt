@@ -21,13 +21,20 @@ object ArtSlots {
     const val POND_WATER = "pond.default.water"
     const val POND_FRONT = "pond.default.front"
 
+    /** Pond themes with their own art (PondTheme names, lowercased), and each theme's layers. */
+    val POND_THEMES = listOf("default", "blossom", "autumn", "winter")
+    val POND_LAYERS = listOf("sky", "far", "water", "front")
+
+    fun pond(theme: String, layer: String) = "pond.$theme.$layer"
+
     /** Buddies from the collection that can get their own Rive file. */
     val BUDDIES = listOf("froggy", "bunny", "kitten", "duckling", "axolotl", "koi")
 
     /** The Rive slot for a buddy: Olli's own slot, or "buddy.<slug>.rive". */
     fun buddyRive(slug: String) = if (slug == "olli") OLLI_RIVE else "buddy.$slug.rive"
 
-    val ALL = setOf(OLLI_RIVE, AVATAR_THIRSTY, AVATAR_HAPPY, AVATAR_SLEEPY, POND_SKY, POND_FAR, POND_WATER, POND_FRONT) +
+    val ALL = setOf(OLLI_RIVE, AVATAR_THIRSTY, AVATAR_HAPPY, AVATAR_SLEEPY) +
+        POND_THEMES.flatMap { t -> POND_LAYERS.map { pond(t, it) } } +
         BUDDIES.map { buddyRive(it) }
 }
 

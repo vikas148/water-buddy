@@ -13,6 +13,7 @@ import com.waterbuddy.core.data.art.LocalArt
 import com.waterbuddy.core.designsystem.LocalPondDecor
 import com.waterbuddy.core.designsystem.LocalPondLayers
 import com.waterbuddy.core.designsystem.PondLayers
+import com.waterbuddy.core.designsystem.PondTheme
 import com.waterbuddy.core.model.Buddy
 import com.waterbuddy.feature.pet.LocalBuddy
 import com.waterbuddy.feature.pet.LocalBuddyRive
@@ -22,10 +23,10 @@ import kotlinx.coroutines.withContext
 
 /** Makes art published from the admin panel, and the active buddy, available to every screen below it. */
 @Composable
-fun ProvideArt(art: LocalArt, buddy: Buddy, decor: Set<String>, content: @Composable () -> Unit) {
+fun ProvideArt(art: LocalArt, buddy: Buddy, decor: Set<String>, theme: PondTheme, content: @Composable () -> Unit) {
     val screenWidth = LocalContext.current.resources.displayMetrics.widthPixels
-    val pond by produceState<PondLayers?>(initialValue = null, art) {
-        value = withContext(Dispatchers.IO) { loadPond(art, screenWidth) }
+    val pond by produceState<PondLayers?>(initialValue = null, art, theme) {
+        value = withContext(Dispatchers.IO) { loadPond(art, theme, screenWidth) }
     }
     CompositionLocalProvider(
         LocalBuddyRive provides { slug -> art.file(ArtSlots.buddyRive(slug)) },
@@ -36,9 +37,14 @@ fun ProvideArt(art: LocalArt, buddy: Buddy, decor: Set<String>, content: @Compos
     )
 }
 
-private fun loadPond(art: LocalArt, targetWidth: Int): PondLayers? {
-    val (sky, far, water, front) = listOf(ArtSlots.POND_SKY, ArtSlots.POND_FAR, ArtSlots.POND_WATER, ArtSlots.POND_FRONT)
-        .map { slot -> art.file(slot)?.let { decode(it, targetWidth) } }
+/**
+ * The theme's own layers (a seasonal pond never borrows the default pond's art: spring hills under
+ * snow would look wrong). Layers the artist hasn't delivered yet are drawn in code.
+ */
+private fun loadPond(art: LocalArt, theme: PondTheme, targetWidth: Int): PondLayers? {
+    val name = if (theme == PondTheme.DEFAULT) "default" else theme.name.lowercase()
+    val (sky, far, water, front) = ArtSlots.POND_LAYERS
+        .map { layer -> art.file(ArtSlots.pond(name, layer))?.let { decode(it, targetWidth) } }
     return if (listOf(sky, far, water, front).all { it == null }) null else PondLayers(sky, far, water, front)
 }
 

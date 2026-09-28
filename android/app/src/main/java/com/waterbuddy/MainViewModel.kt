@@ -11,12 +11,15 @@ import com.waterbuddy.core.model.Buddy
 import com.waterbuddy.core.data.domain.PeekController
 import com.waterbuddy.core.data.domain.ReminderRescheduler
 import com.waterbuddy.core.data.settings.SettingsRepository
+import com.waterbuddy.core.designsystem.PondTheme
 import com.waterbuddy.core.model.Appearance
+import com.waterbuddy.feature.billing.BillingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -28,6 +31,7 @@ class MainViewModel @Inject constructor(
     artRepository: ArtRepository,
     configRepository: ConfigRepository,
     collection: CollectionRepository,
+    billing: BillingRepository,
 ) : ViewModel() {
 
     /** The buddy living in the pond (Olli until another is chosen in the collection). */
@@ -38,6 +42,12 @@ class MainViewModel @Inject constructor(
 
     /** Flags and settings from the admin panel (built-in values until fetched). */
     val config: StateFlow<RemoteConfig> = configRepository.config
+
+    /** The seasonal pond picked in More; only shown while Premium is on. */
+    val pondTheme: StateFlow<PondTheme> = combine(settings.pondTheme, configRepository.config) { name, config ->
+        if (!config.premium.active) PondTheme.DEFAULT
+        else PondTheme.entries.firstOrNull { it.name == name } ?: PondTheme.DEFAULT
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, PondTheme.DEFAULT)
 
     /** Art published from the admin panel (empty until downloaded). */
     val art: StateFlow<LocalArt> = artRepository.art
@@ -72,6 +82,8 @@ class MainViewModel @Inject constructor(
             // The app is in the foreground here, so it's allowed to (re)start the peeking pet.
             peek.refresh()
         }
+        // Finishes purchases the app didn't get to confirm, and restores Premium after a reinstall.
+        billing.syncPurchases()
     }
 }
 
@@ -82,4 +94,5 @@ object Routes {
     const val GOAL = "goal"
     const val REMINDERS = "reminders"
     const val PEEK = "peek"
+    const val PREMIUM = "premium"
 }

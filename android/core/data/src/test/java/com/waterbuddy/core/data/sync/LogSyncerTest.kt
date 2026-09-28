@@ -126,6 +126,7 @@ private class FakeApi : WaterBuddyApi {
     override suspend fun adopt(slug: String) = throw NotImplementedError()
     override suspend fun activate(slug: String) = throw NotImplementedError()
     override suspend fun place(slug: String, body: com.waterbuddy.core.network.PlaceDto) = throw NotImplementedError()
+    override suspend fun verifyPurchase(body: com.waterbuddy.core.network.VerifyPurchaseDto) = throw NotImplementedError()
 }
 
 /** In-memory stand-in with the same semantics as the Room queries. */

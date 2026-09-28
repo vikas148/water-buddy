@@ -29,6 +29,10 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:data"))
     implementation(project(":core:network"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":feature:pet"))
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime)
     implementation(libs.play.billing)
     testImplementation(libs.junit)
 }

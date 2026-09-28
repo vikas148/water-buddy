@@ -50,6 +50,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.waterbuddy.core.data.config.ConfigRepository
 import com.waterbuddy.core.data.domain.ObserveHistory
 import com.waterbuddy.core.data.social.CollectionRepository
 import com.waterbuddy.core.data.social.problem
@@ -78,8 +79,11 @@ import kotlinx.coroutines.launch
 class CollectionViewModel @Inject constructor(
     private val repository: CollectionRepository,
     history: ObserveHistory,
+    config: ConfigRepository,
 ) : ViewModel() {
     val collection: StateFlow<CollectionDto?> = repository.collection
+    /** Premium-only buddies can be adopted while this is on. */
+    val premium: StateFlow<Boolean> = config.config.map { it.premium.active }.stateIn(viewModelScope, SharingStarted.Eagerly, config.config.value.premium.active)
     /** This phone's best streak; the server's may be higher (from another phone). */
     val localBestStreak: StateFlow<Int> = history().map { it.bestStreak }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
@@ -137,8 +141,9 @@ private fun rarityColor(rarity: String) = when (rarity) {
 /** Earn Droplets by drinking; adopt new buddies with them; choose who lives in the pond. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CollectionScreen(viewModel: CollectionViewModel = hiltViewModel()) {
+fun CollectionScreen(onOpenPremium: () -> Unit, viewModel: CollectionViewModel = hiltViewModel()) {
     val collection by viewModel.collection.collectAsStateWithLifecycle()
+    val premium by viewModel.premium.collectAsStateWithLifecycle()
     val localBest by viewModel.localBestStreak.collectAsStateWithLifecycle()
     val loading by viewModel.loading.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
@@ -188,7 +193,7 @@ fun CollectionScreen(viewModel: CollectionViewModel = hiltViewModel()) {
                     }
                 }
                 items(c?.pets.orEmpty().filter { it.kind != "decor" }, key = { it.slug }) { pet ->
-                    BuddyCard(pet, active = c?.active == pet.slug, grownUp = grownUp(pet), onClick = { selected = pet.slug })
+                    BuddyCard(pet, active = c?.active == pet.slug, grownUp = grownUp(pet), premium = premium, onClick = { selected = pet.slug })
                 }
                 val decorations = c?.pets.orEmpty().filter { it.kind == "decor" }
                 if (decorations.isNotEmpty()) {
@@ -219,7 +224,9 @@ fun CollectionScreen(viewModel: CollectionViewModel = hiltViewModel()) {
                 best = best,
                 droplets = c.droplets,
                 active = c.active == pet.slug,
+                premium = premium,
                 onAdopt = { viewModel.adopt(pet) },
+                onOpenPremium = { selected = null; onOpenPremium() },
                 onActivate = { viewModel.activate(pet); selected = null },
             )
         }
@@ -282,7 +289,7 @@ private fun DecorSheet(d: PetDto, droplets: Int, onBuy: () -> Unit, onPlace: (Bo
 private fun displayName(p: PetDto, grownUp: Boolean) = if (grownUp) p.name else p.youngName ?: p.name
 
 @Composable
-private fun BuddyCard(pet: PetDto, active: Boolean, grownUp: Boolean, onClick: () -> Unit) {
+private fun BuddyCard(pet: PetDto, active: Boolean, grownUp: Boolean, premium: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     Column(
         Modifier
@@ -308,7 +315,7 @@ private fun BuddyCard(pet: PetDto, active: Boolean, grownUp: Boolean, onClick: (
             when {
                 active -> "In your pond"
                 pet.owned -> "Yours"
-                pet.premiumOnly -> "Premium"
+                pet.premiumOnly && !premium -> "Premium"
                 else -> "${pet.price} Droplets"
             },
             style = MaterialTheme.typography.labelMedium,
@@ -324,7 +331,17 @@ private fun BuddyCard(pet: PetDto, active: Boolean, grownUp: Boolean, onClick: (
 }
 
 @Composable
-private fun BuddySheet(pet: PetDto, grownUp: Boolean, best: Int, droplets: Int, active: Boolean, onAdopt: () -> Unit, onActivate: () -> Unit) {
+private fun BuddySheet(
+    pet: PetDto,
+    grownUp: Boolean,
+    best: Int,
+    droplets: Int,
+    active: Boolean,
+    premium: Boolean,
+    onAdopt: () -> Unit,
+    onActivate: () -> Unit,
+    onOpenPremium: () -> Unit,
+) {
     val shownGrown = if (pet.owned) grownUp else pet.evolvesAtStreak == null
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 16.dp),
@@ -346,7 +363,10 @@ private fun BuddySheet(pet: PetDto, grownUp: Boolean, best: Int, droplets: Int, 
         when {
             active -> Text("Living in your pond 💙", style = MaterialTheme.typography.titleMedium, color = WaterColors.Blue)
             pet.owned -> PrimaryButton("Move into my pond", onClick = onActivate, modifier = Modifier.fillMaxWidth())
-            pet.premiumOnly -> Text("Comes with Premium", style = MaterialTheme.typography.titleMedium)
+            pet.premiumOnly && !premium -> {
+                Text("${pet.name} comes with Premium", style = MaterialTheme.typography.titleMedium)
+                PrimaryButton("See Premium", onClick = onOpenPremium, modifier = Modifier.fillMaxWidth())
+            }
             else -> {
                 val short = pet.price - droplets
                 PrimaryButton(

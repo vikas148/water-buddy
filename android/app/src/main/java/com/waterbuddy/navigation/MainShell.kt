@@ -66,6 +66,7 @@ fun MainShell(
     onOpenGoal: () -> Unit,
     onOpenReminders: () -> Unit,
     onOpenPeek: () -> Unit,
+    onOpenPremium: () -> Unit,
     inviteCode: String? = null,
     onInviteHandled: () -> Unit = {},
     configViewModel: RemoteConfigViewModel = hiltViewModel(),
@@ -101,7 +102,7 @@ fun MainShell(
             Box(Modifier.weight(1f).then(if (maintenance != null) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
                 when (tab) {
                     Tab.HOME -> TodayScreen(banner = { ReminderHealthBanner() }, onOpenPet = onOpenPet, onOpenReminders = onOpenReminders)
-                    Tab.STATS -> StatsScreen()
+                    Tab.STATS -> StatsScreen(onOpenPremium = onOpenPremium)
                     // Both are switched on from the admin panel (Feature launches).
                     Tab.FRIENDS -> if (friendsOn) {
                         FriendsScreen(inviteCode = inviteCode, onInviteHandled = onInviteHandled)
@@ -113,7 +114,7 @@ fun MainShell(
                         )
                     }
                     Tab.COLLECTION -> if (config.isOn(Flag.COLLECTION)) {
-                        CollectionScreen()
+                        CollectionScreen(onOpenPremium = onOpenPremium)
                     } else {
                         ComingSoon(
                             title = "Collection is coming soon",
@@ -121,7 +122,7 @@ fun MainShell(
                             icon = Icons.AutoMirrored.Rounded.ListAlt,
                         )
                     }
-                    Tab.MORE -> MoreScreen(onOpenGoal = onOpenGoal, onOpenReminders = onOpenReminders, onOpenPeek = onOpenPeek, onOpenPet = onOpenPet)
+                    Tab.MORE -> MoreScreen(onOpenGoal = onOpenGoal, onOpenReminders = onOpenReminders, onOpenPeek = onOpenPeek, onOpenPet = onOpenPet, onOpenPremium = onOpenPremium)
                 }
             }
         }

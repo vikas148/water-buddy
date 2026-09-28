@@ -45,6 +45,9 @@ interface WaterBuddyApi {
     @POST("v1/pets/{slug}/adopt") suspend fun adopt(@Path("slug") slug: String): CollectionDto
     @POST("v1/pets/{slug}/activate") suspend fun activate(@Path("slug") slug: String): CollectionDto
     @POST("v1/pets/{slug}/place") suspend fun place(@Path("slug") slug: String, @Body body: PlaceDto): CollectionDto
+
+    /** After a Play purchase or restore: the server checks it with Google and grants Premium. */
+    @POST("v1/billing/verify") suspend fun verifyPurchase(@Body body: VerifyPurchaseDto): PremiumDto
 }
 
 @Serializable data class PlaceDto(val on: Boolean)
@@ -154,10 +157,27 @@ data class SettingsDto(
     val reminders: RemindersDto = RemindersDto(),
 )
 
+/** Premium status from the server (Play subscription or promo). */
+@Serializable
+data class PremiumDto(
+    val premium: Boolean = false,
+    val until: String? = null,
+    val source: String? = null,
+    val plan: String? = null,
+    val state: String? = null,
+    val inTrial: Boolean = false,
+    val autoRenew: Boolean = false,
+)
+
+@Serializable
+data class VerifyPurchaseDto(val productId: String, val purchaseToken: String, val priceMicros: Long? = null, val currency: String? = null)
+
 /** GET /v1/config. Every part has defaults so an older or partial response still parses. */
 @Serializable
 data class ConfigDto(
     val flags: Map<String, Boolean> = emptyMap(),
+    val experiments: Map<String, String> = emptyMap(),
+    val premium: PremiumDto = PremiumDto(),
     val config: SettingsDto = SettingsDto(),
     val messages: MessagesDto = MessagesDto(),
 )

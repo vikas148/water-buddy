@@ -88,6 +88,13 @@ class SettingsRepository @Inject constructor(
         store.edit { it[REGISTERED_TZ] = tz }
     }
 
+    /** Seasonal pond look (a Premium perk); the name of a PondTheme. */
+    val pondTheme: Flow<String?> = store.data.map { it[POND_THEME] }
+
+    suspend fun setPondTheme(name: String) {
+        store.edit { it[POND_THEME] = name }
+    }
+
     /** The name friends see; null until the user picks one in Friends. */
     val displayName: Flow<String?> = store.data.map { it[DISPLAY_NAME] }
 
@@ -177,6 +184,7 @@ class SettingsRepository @Inject constructor(
         val APPEARANCE = stringPreferencesKey("appearance")
         val NEXT_REMINDER = longPreferencesKey("next_reminder_at")
         val DISPLAY_NAME = stringPreferencesKey("display_name")
+        val POND_THEME = stringPreferencesKey("pond_theme")
         val SENT_PROFILE = stringPreferencesKey("sent_profile")
         val SENT_PUSH_TOKEN = stringPreferencesKey("sent_push_token")
         val BUDDY_SLUG = stringPreferencesKey("buddy_slug")

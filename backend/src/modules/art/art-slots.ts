@@ -26,15 +26,30 @@ const avatar = (mood: string, label: string): ArtSlot => ({
   maxBytes: 1 * MB,
   size: { width: 192, height: 192 },
 });
-const pond = (layer: string, label: string, description: string): ArtSlot => ({
-  key: `pond.default.${layer}`,
-  group: 'Pond scene (Default)',
-  label,
-  description,
-  kinds: ['png', 'webp'],
-  maxBytes: 4 * MB,
-  size: { width: 1080, height: 2340 },
-});
+/** Pond themes: "default" is the free spring pond, the others are Premium (app: PondTheme). */
+const POND_THEMES: [string, string][] = [
+  ['default', 'Default'],
+  ['blossom', 'Cherry blossom'],
+  ['autumn', 'Autumn'],
+  ['winter', 'Winter'],
+];
+const POND_LAYERS: [string, string, string][] = [
+  ['sky', 'Sky', 'Back layer: sky and sun. Full screen.'],
+  ['far', 'Hills and waterfall', 'Middle layer behind the water. Transparent where the sky shows.'],
+  ['water', 'Water', 'The pond water. The app moves it up as the user drinks. Transparent above the surface.'],
+  ['front', 'Plants in front', 'Lily pads and plants in front of Olli. Transparent elsewhere.'],
+];
+/** A theme's art is used only once at least one of its layers is live; missing layers are drawn. */
+const pondTheme = ([theme, themeLabel]: [string, string]): ArtSlot[] =>
+  POND_LAYERS.map(([layer, label, description]) => ({
+    key: `pond.${theme}.${layer}`,
+    group: `Pond scene (${themeLabel})`,
+    label,
+    description,
+    kinds: ['png', 'webp'],
+    maxBytes: 4 * MB,
+    size: { width: 1080, height: 2340 },
+  }));
 
 /** Collection buddies: same artboard, state machine and inputs as Olli (see the artist brief). */
 function buddy(slug: string, name: string, note = ''): ArtSlot[] {
@@ -62,10 +77,7 @@ export const ART_SLOTS: ArtSlot[] = [
   avatar('thirsty', 'Thirsty'),
   avatar('happy', 'Happy'),
   avatar('sleepy', 'Sleepy'),
-  pond('sky', 'Sky', 'Back layer: sky and sun. Full screen.'),
-  pond('far', 'Hills and waterfall', 'Middle layer behind the water. Transparent where the sky shows.'),
-  pond('water', 'Water', 'The pond water. The app moves it up as the user drinks. Transparent above the surface.'),
-  pond('front', 'Plants in front', 'Lily pads and plants in front of Olli. Transparent elsewhere.'),
+  ...POND_THEMES.flatMap(pondTheme),
   ...buddy('froggy', 'Froggy', 'Starts as a tadpole: use a boolean input "grownUp" in the state machine for the frog.'),
   ...buddy('bunny', 'Bunny'),
   ...buddy('kitten', 'Kitten'),

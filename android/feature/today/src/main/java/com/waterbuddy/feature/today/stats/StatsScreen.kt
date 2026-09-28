@@ -17,7 +17,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.WaterDrop
@@ -28,6 +32,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,6 +57,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.waterbuddy.core.data.config.ConfigRepository
 import com.waterbuddy.core.data.domain.History
 import com.waterbuddy.core.data.domain.ObserveHistory
 import com.waterbuddy.core.data.domain.ObserveTodayStatus
@@ -67,15 +73,19 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 @HiltViewModel
-class StatsViewModel @Inject constructor(observeHistory: ObserveHistory, observeToday: ObserveTodayStatus) : ViewModel() {
-    val history: StateFlow<History?> = observeHistory().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+class StatsViewModel @Inject constructor(observeHistory: ObserveHistory, observeToday: ObserveTodayStatus, config: ConfigRepository) : ViewModel() {
+    /** A year, for the Premium year view; streaks come from the same days. */
+    val history: StateFlow<History?> = observeHistory(days = 366).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val premium: StateFlow<Boolean> = config.config.map { it.premium.active }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), config.config.value.premium.active)
     val today: StateFlow<TodayStatus?> = observeToday().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
-private enum class Range(val label: String) { DAY("Day"), WEEK("Week"), MONTH("Month") }
+private enum class Range(val label: String) { DAY("Day"), WEEK("Week"), MONTH("Month"), YEAR("Year") }
 
 /** Streak goals shared with the app's evolution story: tadpole, frog, legend. */
 data class Achievement(val days: Int, val title: String)
@@ -83,9 +93,10 @@ data class Achievement(val days: Int, val title: String)
 val Achievements = listOf(Achievement(7, "Tadpole"), Achievement(30, "Frog"), Achievement(100, "Legend"))
 
 @Composable
-fun StatsScreen(viewModel: StatsViewModel = hiltViewModel()) {
+fun StatsScreen(onOpenPremium: () -> Unit, viewModel: StatsViewModel = hiltViewModel()) {
     val history by viewModel.history.collectAsStateWithLifecycle()
     val today by viewModel.today.collectAsStateWithLifecycle()
+    val premium by viewModel.premium.collectAsStateWithLifecycle()
     var range by rememberSaveable { mutableRange() }
 
     val h = history
@@ -113,11 +124,39 @@ fun StatsScreen(viewModel: StatsViewModel = hiltViewModel()) {
                 Range.DAY -> DayChart(today)
                 Range.WEEK -> RangeChart(h.last(7), h.today.goalMl, labels = { it.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) })
                 Range.MONTH -> RangeChart(h.last(30), h.today.goalMl, labels = { if (it.date.dayOfMonth % 5 == 1) it.date.dayOfMonth.toString() else "" })
+                Range.YEAR -> if (premium) {
+                    RangeChart(
+                        monthlyAverages(h.days, h.today.date, h.today.goalMl),
+                        h.today.goalMl,
+                        labels = { it.date.month.getDisplayName(TextStyle.NARROW, Locale.getDefault()) },
+                        title = "Your year: average per day",
+                    )
+                } else {
+                    PremiumTeaser(Icons.Rounded.CalendarMonth, "Your whole year", "See every month at a glance with Premium.", onOpenPremium)
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatCard("Daily average", liters(h.averageMl(if (range == Range.MONTH) 30 else 7)), Icons.Rounded.WaterDrop, WaterColors.Blue, Modifier.weight(1f))
+            val averageDays = when (range) {
+                Range.YEAR -> if (premium) 365 else 7
+                Range.MONTH -> 30
+                else -> 7
+            }
+            StatCard("Daily average", liters(h.averageMl(averageDays)), Icons.Rounded.WaterDrop, WaterColors.Blue, Modifier.weight(1f))
             StatCard("Current streak", "${h.currentStreak} ${if (h.currentStreak == 1) "day" else "days"}", Icons.Rounded.LocalFireDepartment, WaterColors.Sun, Modifier.weight(1f))
+        }
+        Text("Insights", style = MaterialTheme.typography.titleLarge)
+        if (premium) {
+            InsightCards(Insights.from(h.days))
+        } else {
+            FrostedCard(Modifier.fillMaxWidth()) {
+                PremiumTeaser(
+                    Icons.Rounded.Insights,
+                    "Get to know your habits",
+                    "Your best weekday, how this month compares, and your biggest day. Part of Premium.",
+                    onOpenPremium,
+                )
+            }
         }
         Text("Achievements", style = MaterialTheme.typography.titleLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -136,11 +175,11 @@ private fun mutableRange() = androidx.compose.runtime.mutableStateOf(Range.WEEK)
 private val shortDate = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
 
 @Composable
-private fun RangeChart(days: List<DayTotal>, goalMl: Int, labels: (DayTotal) -> String) {
+private fun RangeChart(days: List<DayTotal>, goalMl: Int, labels: (DayTotal) -> String, title: String? = null) {
     val maxMl = maxOf(goalMl, days.maxOfOrNull { it.totalMl } ?: 0).coerceAtLeast(1)
     val scheme = MaterialTheme.colorScheme
     Text(
-        "${days.first().date.format(shortDate)} – ${days.last().date.format(shortDate)}",
+        title ?: "${days.first().date.format(shortDate)} – ${days.last().date.format(shortDate)}",
         style = MaterialTheme.typography.titleSmall,
         textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth(),
@@ -211,6 +250,57 @@ private fun DayChart(today: TodayStatus?) {
         val fmt = DateTimeFormatter.ofPattern("h a", LocalConfiguration.current.locales[0])
         Text(start.format(fmt), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
         Text(today.window.sleepAt.format(fmt), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+    }
+}
+
+/** A locked Premium feature: what it is, and a way to the paywall. */
+@Composable
+private fun PremiumTeaser(icon: ImageVector, title: String, body: String, onOpenPremium: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(WaterColors.Sun.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = WaterColors.Sun)
+        }
+        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        TextButton(onClick = onOpenPremium) {
+            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.size(6.dp))
+            Text("See Premium")
+        }
+    }
+}
+
+@Composable
+private fun InsightCards(insights: Insights) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatCard("Goal days, last 30", "${insights.goalDays30} of 30", Icons.Rounded.EmojiEvents, WaterColors.Leaf, Modifier.weight(1f))
+        StatCard(
+            "Best weekday",
+            insights.bestWeekday?.getDisplayName(TextStyle.FULL, Locale.getDefault()) ?: "Soon",
+            Icons.Rounded.CalendarMonth,
+            WaterColors.Heart,
+            Modifier.weight(1f),
+        )
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatCard(
+            "Vs. 30 days before",
+            insights.monthChangePercent?.let { if (it >= 0) "+$it%" else "$it%" } ?: "–",
+            Icons.AutoMirrored.Rounded.TrendingUp,
+            WaterColors.Blue,
+            Modifier.weight(1f),
+        )
+        StatCard(
+            insights.biggestDay?.let { "Biggest day, ${it.date.format(shortDate)}" } ?: "Biggest day",
+            insights.biggestDay?.let { liters(it.totalMl) } ?: "–",
+            Icons.Rounded.WaterDrop,
+            WaterColors.Water,
+            Modifier.weight(1f),
+        )
     }
 }
 

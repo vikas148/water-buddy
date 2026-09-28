@@ -5,6 +5,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.waterbuddy.Routes
+import com.waterbuddy.feature.billing.PaywallScreen
 import com.waterbuddy.feature.pet.PetPlayScreen
 import com.waterbuddy.onboarding.OnboardingScreen
 import com.waterbuddy.settings.GoalEditScreen
@@ -27,6 +28,7 @@ fun WaterBuddyNavHost(startDestination: String, inviteCode: String? = null, onIn
                 onOpenGoal = { nav.navigate(Routes.GOAL) },
                 onOpenReminders = { nav.navigate(Routes.REMINDERS) },
                 onOpenPeek = { nav.navigate(Routes.PEEK) },
+                onOpenPremium = { nav.navigate(Routes.PREMIUM) },
                 inviteCode = inviteCode,
                 onInviteHandled = onInviteHandled,
             )
@@ -35,5 +37,6 @@ fun WaterBuddyNavHost(startDestination: String, inviteCode: String? = null, onIn
         composable(Routes.GOAL) { GoalEditScreen(onBack = back) }
         composable(Routes.REMINDERS) { RemindersEditScreen(onBack = back) }
         composable(Routes.PEEK) { PeekSettingsScreen(onBack = back) }
+        composable(Routes.PREMIUM) { PaywallScreen(onBack = back) }
     }
 }
