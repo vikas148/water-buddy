@@ -121,6 +121,7 @@ private class FakeApi : WaterBuddyApi {
     override suspend fun blockFriend(id: String) = throw NotImplementedError()
     override suspend fun reportFriend(id: String, body: com.waterbuddy.core.network.ReportDto) = throw NotImplementedError()
     override suspend fun nudge(id: String) = throw NotImplementedError()
+    override suspend fun sharedPond(id: String) = throw NotImplementedError()
     override suspend fun collection() = throw NotImplementedError()
     override suspend fun adopt(slug: String) = throw NotImplementedError()
     override suspend fun activate(slug: String) = throw NotImplementedError()

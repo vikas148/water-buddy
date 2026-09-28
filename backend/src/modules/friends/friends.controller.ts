@@ -64,6 +64,12 @@ export class FriendsController {
     return this.service.report(user.id, id, body.reason, body.details, body.block ?? false);
   }
 
+  /** The pond you share with this friend: as full as the one furthest behind today. */
+  @Get(':id/pond')
+  pond(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.sharedPond(user.id, id);
+  }
+
   /** Rate-limited; 429 with retryAfterSeconds when too soon, 409 while they're asleep. */
   @Post(':id/nudge')
   @HttpCode(200)

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -35,6 +36,8 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -78,6 +81,8 @@ import com.waterbuddy.core.model.Mood
 import com.waterbuddy.core.network.ApiConfig
 import com.waterbuddy.core.network.FriendDto
 import com.waterbuddy.core.network.FriendMeDto
+import com.waterbuddy.core.network.SharedPondDto
+import com.waterbuddy.feature.pet.LocalBuddy
 import com.waterbuddy.feature.pet.PetView
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Duration
@@ -136,6 +141,20 @@ class FriendsViewModel @Inject constructor(
         return result.exceptionOrNull()?.problem?.message
     }
 
+    private val _pond = MutableStateFlow<SharedPondDto?>(null)
+    val pond: StateFlow<SharedPondDto?> = _pond
+
+    fun openPond(friend: FriendDto) {
+        _pond.value = null
+        viewModelScope.launch {
+            repository.sharedPond(friend.id).onSuccess { _pond.value = it }.onFailure { messages.send(it.problem.message) }
+        }
+    }
+
+    fun closePond() {
+        _pond.value = null
+    }
+
     fun nudge(friend: FriendDto) {
         viewModelScope.launch {
             repository.nudge(friend.id)
@@ -180,6 +199,8 @@ fun FriendsScreen(inviteCode: String? = null, onInviteHandled: () -> Unit = {}, 
     val context = LocalContext.current
     var adding by rememberSaveable { mutableStateOf<String?>(null) }
     var reporting by remember { mutableStateOf<FriendDto?>(null) }
+    var pondWith by remember { mutableStateOf<FriendDto?>(null) }
+    val pond by viewModel.pond.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { viewModel.snackbar.collect { snackbar.showSnackbar(it) } }
     LaunchedEffect(inviteCode) {
@@ -231,6 +252,10 @@ fun FriendsScreen(inviteCode: String? = null, onInviteHandled: () -> Unit = {}, 
                 items(list.orEmpty(), key = { it.id }) { friend ->
                     FriendRow(
                         friend,
+                        onOpen = {
+                            pondWith = friend
+                            viewModel.openPond(friend)
+                        },
                         onNudge = { viewModel.nudge(friend) },
                         onRemove = { viewModel.remove(friend) },
                         onBlock = { viewModel.block(friend) },
@@ -244,6 +269,14 @@ fun FriendsScreen(inviteCode: String? = null, onInviteHandled: () -> Unit = {}, 
 
     adding?.let { initial ->
         AddFriendDialog(initial, onAdd = viewModel::add, onDismiss = { adding = null })
+    }
+    pondWith?.let { friend ->
+        ModalBottomSheet(
+            onDismissRequest = { pondWith = null; viewModel.closePond() },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            SharedPondSheet(friend.name, pond)
+        }
     }
     reporting?.let { friend ->
         ReportDialog(friend.name, onReport = { reason, details, block -> viewModel.report(friend, reason, details, block) }, onDismiss = { reporting = null })
@@ -302,10 +335,10 @@ private fun CodeCard(code: String?, onShare: (String) -> Unit, onAdd: () -> Unit
 private fun liters(ml: Int) = if (ml % 1000 == 0) "${ml / 1000} L" else "%.1f L".format(ml / 1000.0)
 
 @Composable
-private fun FriendRow(friend: FriendDto, onNudge: () -> Unit, onRemove: () -> Unit, onBlock: () -> Unit, onReport: () -> Unit) {
+private fun FriendRow(friend: FriendDto, onOpen: () -> Unit, onNudge: () -> Unit, onRemove: () -> Unit, onBlock: () -> Unit, onReport: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val waitMinutes = friend.canNudgeAt?.let { runCatching { Duration.between(Instant.now(), Instant.parse(it)).toMinutes() + 1 }.getOrNull() }?.takeIf { it > 0 }
-    FrostedCard(Modifier.fillMaxWidth(), padding = 12.dp) {
+    FrostedCard(Modifier.fillMaxWidth().clickable(onClickLabel = "Open your shared pond with ${friend.name}", onClick = onOpen), padding = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFFDDF1FB)), contentAlignment = Alignment.Center) {
                 PetView(
@@ -351,6 +384,51 @@ private fun FriendRow(friend: FriendDto, onNudge: () -> Unit, onRemove: () -> Un
                     )
                 }
             }
+        }
+    }
+}
+
+/** Both buddies in one pond that fills only as far as the one furthest behind. */
+@Composable
+private fun SharedPondSheet(friendName: String, pond: SharedPondDto?) {
+    Column(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Your pond with $friendName", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "It only fills up when you both drink.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Box(Modifier.fillMaxWidth().height(240.dp).padding(horizontal = 16.dp).clip(RoundedCornerShape(24.dp))) {
+            val level = (pond?.level ?: 0) / 100f
+            PondScene(Modifier.fillMaxSize(), waterTop = 0.9f - 0.4f * level)
+            if (pond != null) {
+                Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    // This phone knows whether its own buddy has grown up yet; the server doesn't.
+                    PetView(if (pond.me.percent >= 100) Mood.CELEBRATING else Mood.HAPPY, size = 84.dp, buddy = LocalBuddy.current)
+                    PetView(if (pond.friend.percent >= 100) Mood.CELEBRATING else Mood.HAPPY, size = 84.dp, buddy = Buddy(pond.friend.pet, pond.friend.name))
+                }
+            }
+        }
+        if (pond == null) {
+            Text("Filling the pond…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("You: ${pond.me.percent}%", style = MaterialTheme.typography.titleSmall)
+                Text("Pond: ${pond.level}%", style = MaterialTheme.typography.titleSmall, color = WaterColors.Blue)
+                Text("${pond.friend.name}: ${pond.friend.percent}%", style = MaterialTheme.typography.titleSmall)
+            }
+            Text(
+                when {
+                    pond.streak.current > 0 -> "Shared streak: ${pond.streak.current} ${if (pond.streak.current == 1) "day" else "days"} 🔥"
+                    pond.streak.best > 0 -> "Best shared streak: ${pond.streak.best} days. Start a new one today!"
+                    else -> "Reach your goals on the same day to start a shared streak."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
     }
 }

@@ -6,6 +6,7 @@ import com.waterbuddy.core.network.FriendDto
 import com.waterbuddy.core.network.FriendMeDto
 import com.waterbuddy.core.network.NudgeResultDto
 import com.waterbuddy.core.network.ReportDto
+import com.waterbuddy.core.network.SharedPondDto
 import com.waterbuddy.core.network.WaterBuddyApi
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -62,6 +63,8 @@ class FriendsRepository @Inject constructor(
     }
 
     suspend fun nudge(id: String): Result<NudgeResultDto> = apiCall { api.nudge(id) }
+
+    suspend fun sharedPond(id: String): Result<SharedPondDto> = apiCall { api.sharedPond(id) }
 
     private fun drop(id: String) {
         _friends.value = _friends.value?.filter { it.id != id }

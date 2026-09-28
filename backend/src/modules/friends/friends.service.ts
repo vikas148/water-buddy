@@ -149,6 +149,46 @@ export class FriendsService {
     return { reported: true };
   }
 
+  /**
+   * A pond two friends share: it's only as full as the one who's furthest behind, so it fills
+   * up only when both drink. The shared streak counts days you both reached your goals.
+   */
+  async sharedPond(userId: string, friendId: string) {
+    if ((await this.friendship(userId, friendId)) !== 'accepted') throw new NotFoundException('Not friends');
+    const [today, people, days] = await Promise.all([
+      this.progress.today([userId, friendId]),
+      this.db.query('SELECT id, name, active_pet FROM users WHERE id = ANY($1::uuid[])', [[userId, friendId]]),
+      this.db.query<{ day: string }>(
+        `SELECT to_char(a.day, 'YYYY-MM-DD') AS day FROM daily_totals a
+         JOIN daily_totals b ON b.day = a.day AND b.user_id = $2 AND b.met
+         WHERE a.user_id = $1 AND a.met ORDER BY a.day`,
+        [userId, friendId],
+      ),
+    ]);
+    const side = (id: string) => {
+      const u = people.rows.find((r) => r.id === id);
+      const t = today.get(id) ?? { ml: 0, goalMl: 2000 };
+      const percent = t.goalMl > 0 ? Math.min(100, Math.round((t.ml / t.goalMl) * 100)) : 0;
+      return { name: u?.name ?? 'A friend', pet: u?.active_pet ?? 'olli', ml: t.ml, goalMl: t.goalMl, percent };
+    };
+    const me = side(userId);
+    const friend = side(friendId);
+    // Runs of consecutive shared days; the current one must reach yesterday or today (UTC is
+    // close enough here: both friends' days are already in their own time zones).
+    let best = 0;
+    let run = 0;
+    let prev: number | null = null;
+    for (const d of days.rows) {
+      const n = Date.parse(d.day) / 86_400_000;
+      run = prev !== null && n === prev + 1 ? run + 1 : 1;
+      best = Math.max(best, run);
+      prev = n;
+    }
+    const todayN = Math.floor(Date.now() / 86_400_000);
+    const current = prev !== null && todayN - prev <= 1 ? run : 0;
+    return { me, friend, level: Math.min(me.percent, friend.percent), streak: { current, best } };
+  }
+
   async nudge(userId: string, friendId: string) {
     if ((await this.friendship(userId, friendId)) !== 'accepted') throw new NotFoundException('Not friends');
     const { rows } = await this.db.query(

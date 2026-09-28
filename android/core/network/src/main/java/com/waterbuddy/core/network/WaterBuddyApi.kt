@@ -39,6 +39,7 @@ interface WaterBuddyApi {
     @POST("v1/friends/{id}/block") suspend fun blockFriend(@Path("id") id: String)
     @POST("v1/friends/{id}/report") suspend fun reportFriend(@Path("id") id: String, @Body body: ReportDto)
     @POST("v1/friends/{id}/nudge") suspend fun nudge(@Path("id") id: String): NudgeResultDto
+    @GET("v1/friends/{id}/pond") suspend fun sharedPond(@Path("id") id: String): SharedPondDto
 
     @GET("v1/pets") suspend fun collection(): CollectionDto
     @POST("v1/pets/{slug}/adopt") suspend fun adopt(@Path("slug") slug: String): CollectionDto
@@ -77,6 +78,13 @@ data class FriendDto(
 )
 
 @Serializable data class FriendMeDto(val code: String, val name: String? = null)
+
+@Serializable
+data class PondSideDto(val name: String, val pet: String = "olli", val ml: Int = 0, val goalMl: Int = 2000, val percent: Int = 0)
+
+/** A pond two friends share: [level] is the lower of the two percentages. */
+@Serializable
+data class SharedPondDto(val me: PondSideDto, val friend: PondSideDto, val level: Int, val streak: StreakDto = StreakDto())
 @Serializable data class AddFriendDto(val code: String)
 @Serializable data class ReportDto(val reason: String, val details: String? = null, val block: Boolean = false)
 @Serializable data class NudgeResultDto(val sent: Boolean, val delivered: Boolean = false)

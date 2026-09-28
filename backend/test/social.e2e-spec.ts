@@ -154,6 +154,30 @@ describe('v1.1 social: Droplets, friends, nudges, buddies (e2e)', () => {
     });
   });
 
+  describe('shared pond', () => {
+    it('is as full as the friend furthest behind, with a shared streak', async () => {
+      await user('ana', 'Ana');
+      const bo = await user('bo', 'Bo');
+      const ana = (await db.query("SELECT id FROM users WHERE firebase_uid = 'ana'")).rows[0].id;
+      await http().get(`/v1/friends/${bo}/pond`).set(as('ana')).expect(404);
+      await befriend('ana', 'bo');
+      const day = 86_400_000;
+      for (const back of [1, 0]) {
+        await drink('ana', 2000, new Date(Date.now() - back * day));
+        await drink('bo', 2000, new Date(Date.now() - back * day));
+      }
+      await drink('ana', 500);
+      let pond = (await http().get(`/v1/friends/${bo}/pond`).set(as('ana')).expect(200)).body;
+      expect(pond).toMatchObject({ level: 100, me: { name: 'Ana', percent: 100 }, friend: { name: 'Bo', pet: 'olli' }, streak: { current: 2, best: 2 } });
+      // A new friend who hasn't had anything today keeps the pond low.
+      const cy = await user('cy', 'Cy');
+      await befriend('ana', 'cy');
+      pond = (await http().get(`/v1/friends/${cy}/pond`).set(as('ana')).expect(200)).body;
+      expect(pond).toMatchObject({ level: 0, streak: { current: 0, best: 0 } });
+      expect(ana).toBeTruthy();
+    });
+  });
+
   describe('nudges', () => {
     it('pushes to the friend, then waits an hour before the next', async () => {
       await user('ana', 'Ana');
