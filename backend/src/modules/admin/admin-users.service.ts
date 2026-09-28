@@ -6,9 +6,19 @@ import { PG_POOL } from '../../infra/database/database.module';
 import { AccountAdmin } from '../../infra/firebase/token-verifier';
 import { ProgressService } from '../logs/progress.service';
 import { UsersService } from '../users/users.service';
+import { AdminBillingService } from './admin-billing.service';
 import { AdminSocialService } from './admin-social.service';
 
-export const USER_ACTIONS = ['suspend', 'unsuspend', 'force-logout', 'delete', 'grant-droplets', 'clear-name'] as const;
+export const USER_ACTIONS = [
+  'suspend',
+  'unsuspend',
+  'force-logout',
+  'delete',
+  'grant-droplets',
+  'clear-name',
+  'grant-premium',
+  'revoke-premium',
+] as const;
 export type UserAction = (typeof USER_ACTIONS)[number];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -29,6 +39,7 @@ export class AdminUsersService {
     private readonly accounts: AccountAdmin,
     private readonly progress: ProgressService,
     private readonly social: AdminSocialService,
+    private readonly billing: AdminBillingService,
   ) {}
 
   async search(q: string | undefined, status: string | undefined) {
@@ -68,7 +79,7 @@ export class AdminUsersService {
 
   async detail(id: string) {
     const u = await this.row(id);
-    const [devices, days, totals, notes, history, droplets, streak, social] = await Promise.all([
+    const [devices, days, totals, notes, history, droplets, streak, social, billing] = await Promise.all([
       this.db.query('SELECT app_version, os_version, last_seen_at FROM devices WHERE user_id = $1 ORDER BY last_seen_at DESC', [id]),
       this.db.query(
         `SELECT to_char((logged_at AT TIME ZONE $2)::date, 'YYYY-MM-DD') AS day, sum(amount_ml)::int AS ml, count(*)::int AS logs
@@ -102,6 +113,7 @@ export class AdminUsersService {
            (SELECT array_agg(p.slug ORDER BY p.sort) FROM user_pets up JOIN pets p ON p.id = up.pet_id WHERE up.user_id = $1) AS pets`,
         [id],
       ),
+      this.billing.userBilling(id),
     ]);
     const s = social.rows[0];
     return {
@@ -124,6 +136,7 @@ export class AdminUsersService {
       nudgesSent7d: s.nudges_sent_7d,
       reportsAgainst: s.reports_against,
       openReports: s.open_reports,
+      billing,
       devices: devices.rows.map((d) => ({ appVersion: d.app_version, osVersion: d.os_version, lastSeenAt: d.last_seen_at })),
       last14Days: days.rows,
       totals: { logs: totals.rows[0].logs, ml: totals.rows[0].ml, firstLog: totals.rows[0].first_log, lastLog: totals.rows[0].last_log },
@@ -162,6 +175,12 @@ export class AdminUsersService {
         break;
       case 'clear-name':
         await this.social.clearName(id, reason, admin);
+        break;
+      case 'grant-premium':
+        await this.billing.grantPremium(id, amount ?? 0, reason, admin);
+        break;
+      case 'revoke-premium':
+        await this.billing.revokePremium(id, reason, admin);
         break;
       case 'delete':
         // Recorded first: after deletion there is nothing left to point at.

@@ -33,6 +33,7 @@ at least 4 phone screenshots (home pond, peeking Olli, stats, reminder notificat
 ## Data safety
 
 **Does your app collect or share user data?** Yes, collects. Not shared (Firebase and Google Cloud act as our processors).
+Payment details are handled by Google Play; we only receive the subscription's state.
 **Encrypted in transit?** Yes (HTTPS only in release builds).
 **Can users request deletion?** Yes: in the app (More → Delete my account and data) and at `<API_URL>/delete-account`.
 
@@ -43,6 +44,8 @@ at least 4 phone screenshots (home pond, peeking Olli, stats, reminder notificat
 | App activity → App interactions | Yes | Analytics | No |
 | App info and performance → Crash logs, Diagnostics | Yes | Analytics | No |
 | Device or other IDs (Firebase installation / anonymous user ID) | Yes | App functionality, Analytics | No |
+| Financial info → Purchase history (Premium subscription state from Google Play) | Yes, only for subscribers | App functionality | Yes |
+| Personal info → Name (the name friends see) | Yes, only if entered | App functionality | Yes |
 | Location | **No** (country comes from the phone's language settings, not location) | | |
 
 Nothing is used for advertising or sold.

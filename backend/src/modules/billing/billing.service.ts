@@ -1,10 +1,243 @@
-import { Injectable } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
+import { Pool } from 'pg';
+import { PG_POOL } from '../../infra/database/database.module';
+import { PlayApi, PlaySubscription } from './play-api';
 
-/** Verify Play purchase token with purchases.subscriptionsv2.get, grant entitlement, acknowledge. */
+/** States in which a subscription gives Premium (canceled ones run until they expire). */
+export const ENTITLED_STATES = ['active', 'canceled', 'grace'];
+
+/** Subscription products the app sells (Play Console product ids). */
+const PRODUCTS = (process.env.PREMIUM_PRODUCT_IDS ?? 'premium').split(',').map((s) => s.trim());
+
+export interface Entitlement {
+  premium: boolean;
+  /** When Premium ends if nothing renews it; null when it doesn't end (or there's none). */
+  until: string | null;
+  source: 'play' | 'promo' | null;
+  plan: string | null;
+  state: string | null;
+  inTrial: boolean;
+  autoRenew: boolean;
+}
+
+/** Play's real-time developer notification types (subscriptionNotification.notificationType). */
+const RTDN_TYPES: Record<number, string> = {
+  1: 'recovered',
+  2: 'renewed',
+  3: 'canceled',
+  4: 'purchased',
+  5: 'on_hold',
+  6: 'in_grace_period',
+  7: 'restarted',
+  8: 'price_change_confirmed',
+  9: 'deferred',
+  10: 'paused',
+  11: 'pause_schedule_changed',
+  12: 'revoked',
+  13: 'expired',
+  17: 'items_changed',
+  18: 'cancellation_scheduled',
+  19: 'price_change_updated',
+  20: 'pending_purchase_canceled',
+};
+
+/**
+ * Premium through Google Play: the phone buys, the server checks the purchase with Play,
+ * stores it, grants Premium and acknowledges it (Play refunds unacknowledged purchases after
+ * three days). Play's notifications and a nightly check keep the state right afterwards.
+ */
 @Injectable()
 export class BillingService {
-  async verify() {
-    // TODO
-    return {};
+  private readonly log = new Logger(BillingService.name);
+
+  constructor(
+    @Inject(PG_POOL) private readonly db: Pool,
+    private readonly play: PlayApi,
+  ) {}
+
+  async entitlement(userId: string): Promise<Entitlement> {
+    const [subs, promo] = await Promise.all([
+      this.db.query(
+        `SELECT product_id, base_plan, state, expires_at, in_trial, auto_renew FROM subscriptions
+         WHERE user_id = $1 AND state = ANY($2) AND (expires_at IS NULL OR expires_at > now())
+         ORDER BY expires_at DESC NULLS FIRST LIMIT 1`,
+        [userId, ENTITLED_STATES],
+      ),
+      this.db.query(
+        'SELECT max(expires_at) AS until FROM promo_entitlements WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()',
+        [userId],
+      ),
+    ]);
+    const s = subs.rows[0];
+    if (s) {
+      return {
+        premium: true,
+        until: s.expires_at?.toISOString?.() ?? s.expires_at ?? null,
+        source: 'play',
+        plan: s.base_plan ?? s.product_id,
+        state: s.state,
+        inTrial: s.in_trial,
+        autoRenew: s.auto_renew ?? false,
+      };
+    }
+    const until = promo.rows[0]?.until;
+    if (until) return { premium: true, until: new Date(until).toISOString(), source: 'promo', plan: null, state: null, inTrial: false, autoRenew: false };
+    return { premium: false, until: null, source: null, plan: null, state: null, inTrial: false, autoRenew: false };
+  }
+
+  private async fetch(token: string): Promise<PlaySubscription> {
+    try {
+      return await this.play.getSubscription(token);
+    } catch (e) {
+      this.log.error(`Play lookup failed: ${e}`);
+      throw new BadGatewayException("Couldn't check the purchase with Google Play. Please try again.");
+    }
+  }
+
+  private async event(userId: string | null, token: string | null, type: string, payload: unknown) {
+    await this.db.query('INSERT INTO billing_events (user_id, purchase_token, event_type, payload) VALUES ($1, $2, $3, $4)', [
+      userId,
+      token,
+      type,
+      JSON.stringify(payload ?? {}),
+    ]);
+  }
+
+  /** Saves Play's view of a purchase token; the token moves to [userId] if another account had it. */
+  private async store(userId: string, token: string, sub: PlaySubscription, price?: { micros?: number; currency?: string }) {
+    const before = await this.db.query('SELECT user_id FROM subscriptions WHERE purchase_token = $1', [token]);
+    await this.db.query(
+      `INSERT INTO subscriptions (user_id, product_id, purchase_token, state, expires_at, auto_renew, base_plan, offer, in_trial,
+                                  acknowledged, latest_order_id, started_at, price_micros, currency, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now())
+       ON CONFLICT (purchase_token) DO UPDATE SET
+         user_id = EXCLUDED.user_id, product_id = EXCLUDED.product_id, state = EXCLUDED.state, expires_at = EXCLUDED.expires_at,
+         auto_renew = EXCLUDED.auto_renew, base_plan = EXCLUDED.base_plan, offer = EXCLUDED.offer, in_trial = EXCLUDED.in_trial,
+         acknowledged = subscriptions.acknowledged OR EXCLUDED.acknowledged, latest_order_id = EXCLUDED.latest_order_id,
+         started_at = COALESCE(subscriptions.started_at, EXCLUDED.started_at),
+         price_micros = COALESCE(EXCLUDED.price_micros, subscriptions.price_micros),
+         currency = COALESCE(EXCLUDED.currency, subscriptions.currency), updated_at = now()`,
+      [
+        userId,
+        sub.productId,
+        token,
+        sub.state,
+        sub.expiresAt,
+        sub.autoRenew,
+        sub.basePlanId,
+        sub.offerId,
+        sub.inTrial,
+        sub.acknowledged,
+        sub.latestOrderId,
+        sub.startedAt,
+        price?.micros ?? null,
+        price?.currency ?? null,
+      ],
+    );
+    // An upgrade or resubscribe replaces the earlier purchase.
+    if (sub.linkedPurchaseToken) {
+      await this.db.query("UPDATE subscriptions SET state = 'replaced', updated_at = now() WHERE purchase_token = $1", [sub.linkedPurchaseToken]);
+    }
+    return before.rows[0]?.user_id as string | undefined;
+  }
+
+  /** POST /v1/billing/verify: called by the app right after a purchase and on "Restore". */
+  async verify(userId: string, productId: string, token: string, price?: { micros?: number; currency?: string }): Promise<Entitlement> {
+    const sub = await this.fetch(token);
+    if (!PRODUCTS.includes(sub.productId) || (productId && productId !== sub.productId)) {
+      throw new BadRequestException('That purchase is not a Water Buddy Premium subscription');
+    }
+    const previousOwner = await this.store(userId, token, sub, price);
+    await this.event(userId, token, previousOwner && previousOwner !== userId ? 'transferred' : 'verified', {
+      state: sub.state,
+      productId: sub.productId,
+      basePlan: sub.basePlanId,
+      inTrial: sub.inTrial,
+      expiresAt: sub.expiresAt,
+    });
+    if (!sub.acknowledged && ENTITLED_STATES.includes(sub.state)) {
+      try {
+        await this.play.acknowledge(sub.productId, token);
+        await this.db.query('UPDATE subscriptions SET acknowledged = true WHERE purchase_token = $1', [token]);
+      } catch (e) {
+        // Premium is granted anyway; the nightly check retries within Play's three days.
+        this.log.error(`Acknowledge failed for ${sub.latestOrderId}: ${e}`);
+      }
+    }
+    return this.entitlement(userId);
+  }
+
+  /**
+   * Play's real-time developer notifications (Pub/Sub push). Looks the purchase up again rather
+   * than trusting the message, and keeps every event for the payment timeline.
+   */
+  async handleNotification(body: { message?: { data?: string } }) {
+    const raw = body?.message?.data;
+    if (!raw) throw new BadRequestException('No message');
+    let msg: {
+      testNotification?: object;
+      subscriptionNotification?: { notificationType: number; purchaseToken: string; subscriptionId: string };
+      voidedPurchaseNotification?: { purchaseToken: string; orderId: string; refundType?: number };
+    };
+    try {
+      msg = JSON.parse(Buffer.from(raw, 'base64').toString('utf8'));
+    } catch {
+      throw new BadRequestException('Unreadable message');
+    }
+    if (msg.testNotification) {
+      await this.event(null, null, 'test', msg.testNotification);
+      return { ok: true };
+    }
+    if (msg.voidedPurchaseNotification) {
+      const { purchaseToken } = msg.voidedPurchaseNotification;
+      const { rows } = await this.db.query(
+        "UPDATE subscriptions SET state = 'revoked', updated_at = now() WHERE purchase_token = $1 RETURNING user_id",
+        [purchaseToken],
+      );
+      await this.event(rows[0]?.user_id ?? null, purchaseToken, 'refunded', msg.voidedPurchaseNotification);
+      return { ok: true };
+    }
+    const n = msg.subscriptionNotification;
+    if (!n) return { ok: true };
+    const type = RTDN_TYPES[n.notificationType] ?? `type_${n.notificationType}`;
+    const { rows } = await this.db.query('SELECT user_id FROM subscriptions WHERE purchase_token = $1', [n.purchaseToken]);
+    const userId: string | null = rows[0]?.user_id ?? null;
+    if (userId) {
+      // Throws (so Pub/Sub retries) if Play can't be reached.
+      const sub = await this.play.getSubscription(n.purchaseToken);
+      await this.store(userId, n.purchaseToken, sub);
+    }
+    // Before the app has called verify the owner is unknown; the event is kept and verify links it.
+    await this.event(userId, n.purchaseToken, type, n);
+    return { ok: true };
+  }
+
+  /**
+   * Nightly: re-checks subscriptions that should have renewed or expired by now, and purchases
+   * still waiting to be acknowledged. Run from Cloud Scheduler.
+   */
+  async reconcile(limit = 500) {
+    const { rows } = await this.db.query(
+      `SELECT user_id, purchase_token, state FROM subscriptions
+       WHERE (state = ANY($1) AND expires_at < now()) OR (NOT acknowledged AND state = ANY($1))
+       ORDER BY updated_at LIMIT $2`,
+      [ENTITLED_STATES, limit],
+    );
+    let updated = 0;
+    for (const r of rows) {
+      try {
+        const sub = await this.play.getSubscription(r.purchase_token);
+        await this.store(r.user_id, r.purchase_token, sub);
+        if (!sub.acknowledged && ENTITLED_STATES.includes(sub.state)) {
+          await this.play.acknowledge(sub.productId, r.purchase_token);
+          await this.db.query('UPDATE subscriptions SET acknowledged = true WHERE purchase_token = $1', [r.purchase_token]);
+        }
+        if (sub.state !== r.state) await this.event(r.user_id, r.purchase_token, `reconciled_${sub.state}`, { from: r.state });
+        updated++;
+      } catch (e) {
+        this.log.warn(`Reconcile failed for one subscription: ${e}`);
+      }
+    }
+    return { checked: rows.length, updated };
   }
 }

@@ -50,6 +50,7 @@ const USER_TABLES = [
   'DELETE FROM promo_entitlements WHERE user_id = $1',
   'DELETE FROM notification_sends WHERE user_id = $1',
   'DELETE FROM reports WHERE reporter = $1 OR reported = $1',
+  'DELETE FROM experiment_assignments WHERE user_id = $1',
   'DELETE FROM users WHERE id = $1', // devices and support notes go with it (ON DELETE CASCADE)
 ];
 

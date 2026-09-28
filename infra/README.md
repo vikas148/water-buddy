@@ -58,6 +58,8 @@ Use the Google Cloud project that belongs to your Firebase project (`water-buddy
 
    # Secrets the API reads (paste each value when asked, then press Ctrl+D).
    for s in database-url redis-url s3-access-key-id s3-secret-access-key; do gcloud secrets create $s --data-file=-; done
+   # Two random passwords for Play's notifications and the nightly check (any long random text).
+   for s in rtdn-token cron-token; do openssl rand -hex 24 | tr -d '\n' | gcloud secrets create $s --data-file=-; done
    ```
 3. Download `github-deploy.json` from Cloud Shell (⋮ → Download), then delete it from Cloud Shell.
 
@@ -116,6 +118,32 @@ See [docs/play-store.md](../docs/play-store.md) for the listing text and the Dat
 
 Each push to `main` then uploads a new build to internal testing with a higher version code
 (`VERSION_CODE_OFFSET` variable + run number; raise the offset if Play says the code is used).
+
+### 6. Premium (Play subscriptions)
+
+1. Play Console → Monetize → Products → Subscriptions → Create subscription with product ID `premium`.
+   Add two base plans: `monthly` (auto-renewing, 1 month) and `yearly` (auto-renewing, 1 year).
+   On `yearly`, add free-trial offers tagged `trial-7d` and `trial-14d` (the `trial_length` experiment picks one).
+   Set prices per country (the guide suggests Rs 49-79 a month, Rs 399-599 a year to start).
+2. Let the API check purchases: Play Console → Users and permissions → Invite
+   `water-buddy-api@water-buddy-99490.iam.gserviceaccount.com` with "View financial data" and
+   "Manage orders and subscriptions".
+3. Real-time notifications, so renewals, cancellations and refunds show up right away:
+   ```bash
+   gcloud pubsub topics create play-billing
+   gcloud pubsub topics add-iam-policy-binding play-billing --member=serviceAccount:google-play-developer-notifications@system.gserviceaccount.com --role=roles/pubsub.publisher
+   gcloud pubsub subscriptions create play-billing-push --topic=play-billing \
+     --push-endpoint="<API_URL>/v1/billing/rtdn?token=$(gcloud secrets versions access latest --secret=rtdn-token)"
+   ```
+   Then Play Console → Monetize → Monetization setup → Real-time developer notifications: topic
+   `projects/water-buddy-99490/topics/play-billing`, and press "Send test notification".
+4. The nightly check (catches anything a notification missed):
+   ```bash
+   gcloud scheduler jobs create http billing-reconcile --location=asia-south1 --schedule="30 3 * * *" \
+     --uri="<API_URL>/v1/billing/reconcile" --http-method=POST \
+     --headers="X-Cron-Token=$(gcloud secrets versions access latest --secret=cron-token)"
+   ```
+5. To test without being charged, add your Google account under Play Console → Settings → License testing.
 
 ## Testing a release build locally
 

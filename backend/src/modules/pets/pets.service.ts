@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Pool } from 'pg';
 import { PG_POOL } from '../../infra/database/database.module';
+import { BillingService } from '../billing/billing.service';
 import { DROPLETS, ProgressService } from '../logs/progress.service';
 
 /** Everyone starts with Olli, for free. */
@@ -15,6 +16,7 @@ export class PetsService {
   constructor(
     @Inject(PG_POOL) private readonly db: Pool,
     private readonly progress: ProgressService,
+    private readonly billing: BillingService,
   ) {}
 
   async list(userId: string) {
@@ -62,7 +64,7 @@ export class PetsService {
       const { rows } = await client.query('SELECT id, name, kind, price_droplets, premium_only FROM pets WHERE slug = $1 AND active', [slug]);
       const pet = rows[0];
       if (!pet) throw new NotFoundException('No such buddy');
-      if (pet.premium_only) throw new ForbiddenException('This buddy comes with Premium');
+      if (pet.premium_only && !(await this.billing.entitlement(userId)).premium) throw new ForbiddenException('This buddy comes with Premium');
       const has = await client.query('SELECT 1 FROM user_pets WHERE user_id = $1 AND pet_id = $2', [userId, pet.id]);
       if (has.rows[0] || slug === STARTER_PET) throw new ConflictException(`${pet.name} is already yours`);
       const balance = await this.progress.balance(userId, client);

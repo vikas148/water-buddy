@@ -16,7 +16,7 @@ class ActionDto extends ReasonDto {
   @IsIn(USER_ACTIONS)
   action: UserAction;
 
-  /** For grant-droplets. */
+  /** Droplets for grant-droplets, days for grant-premium. */
   @IsOptional()
   @IsInt()
   amount?: number;
@@ -52,7 +52,10 @@ export class AdminUsersController {
     return this.users.reveal(id, body.reason, admin);
   }
 
-  /** suspend | unsuspend | force-logout | grant-droplets | clear-name | delete (delete: owner and admin only). */
+  /**
+   * suspend | unsuspend | force-logout | grant-droplets | clear-name | grant-premium | revoke-premium | delete
+   * (delete: owner and admin only).
+   */
   @Post(':id/actions')
   @HttpCode(200)
   act(@Param('id') id: string, @Body() body: ActionDto, @CurrentAdmin() admin: AdminUser) {

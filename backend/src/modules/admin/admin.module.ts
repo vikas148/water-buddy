@@ -1,12 +1,15 @@
 import { Module } from '@nestjs/common';
 import { AppConfigModule } from '../app-config/app-config.module';
+import { BillingModule } from '../billing/billing.module';
 import { LogsModule } from '../logs/logs.module';
 import { UsersModule } from '../users/users.module';
+import { AdminBillingService } from './admin-billing.service';
 import { AdminContentService } from './admin-content.service';
 import { AdminSocialService } from './admin-social.service';
 import { AdminUsersService } from './admin-users.service';
 import { AdminsService } from './admins.service';
 import { AdminAdminsController } from './controllers/admins.controller';
+import { AdminExperimentsController, AdminPaymentsController } from './controllers/billing.controller';
 import { AdminConfigController } from './controllers/config.controller';
 import { AdminDashboardController } from './controllers/dashboard.controller';
 import { AdminFlagsController } from './controllers/flags.controller';
@@ -22,7 +25,7 @@ import { DashboardService } from './dashboard.service';
  * Artwork lives in the art module.
  */
 @Module({
-  imports: [AppConfigModule, UsersModule, LogsModule],
+  imports: [AppConfigModule, UsersModule, LogsModule, BillingModule],
   controllers: [
     AdminMeController,
     AdminDashboardController,
@@ -33,7 +36,9 @@ import { DashboardService } from './dashboard.service';
     AdminAdminsController,
     AdminPetsController,
     AdminReportsController,
+    AdminPaymentsController,
+    AdminExperimentsController,
   ],
-  providers: [AdminContentService, AdminUsersService, AdminSocialService, DashboardService, AdminsService],
+  providers: [AdminContentService, AdminUsersService, AdminSocialService, AdminBillingService, DashboardService, AdminsService],
 })
 export class AdminModule {}

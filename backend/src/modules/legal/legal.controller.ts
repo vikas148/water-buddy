@@ -50,6 +50,10 @@ and we never sell your data or use it for advertising.</p>
     which we use only to suggest a daily goal.</li>
   <li><b>An anonymous account ID</b> from Firebase Authentication. You don't give us a name, email or phone number.</li>
   <li><b>App version, country and language</b> of your phone, to decide which features and languages you get.</li>
+  <li><b>Friends:</b> if you use Friends, the name you choose, your friend code, who you're friends with, and nudges
+    you send. Friends see your name, your buddy and how much water you've had today.</li>
+  <li><b>Premium:</b> if you subscribe, the state of your subscription from Google Play (for example active or
+    renewing on a date). Google handles the payment; we never see your card or bank details.</li>
   <li><b>Crash reports and app usage statistics</b> through Firebase Crashlytics and Google Analytics, to fix bugs
     and see which features help.</li>
 </ul>

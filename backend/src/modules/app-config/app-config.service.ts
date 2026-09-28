@@ -2,7 +2,9 @@ import { Inject, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { Pool } from 'pg';
 import { PG_POOL } from '../../infra/database/database.module';
+import { BillingService, Entitlement } from '../billing/billing.service';
 import { AppConfigDoc, DEFAULT_CONFIG } from './config-doc';
+import { pickVariant, Variant } from './experiments';
 import { Flag, FlagRules, isOn } from './flags';
 import { isSassy } from './messages';
 
@@ -18,6 +20,7 @@ interface Snapshot {
   flags: Flag[];
   messages: MessageRow[];
   config: AppConfigDoc;
+  experiments: { key: string; variants: Variant[] }[];
   loadedAt: number;
 }
 
@@ -29,6 +32,10 @@ export interface Line {
 /** What GET /v1/config returns; the Android app caches it and falls back to built-in values. */
 export interface ClientConfig {
   flags: Record<string, boolean>;
+  /** Running experiments and this user's variant in each. */
+  experiments: Record<string, string>;
+  /** Premium status, so it follows the account across phones. */
+  premium: Entitlement;
   config: AppConfigDoc;
   messages: {
     reminder: Record<string, Line[]>;
@@ -57,7 +64,10 @@ const SPECIES = 'olli';
 export class AppConfigService {
   private snapshot: Snapshot | null = null;
 
-  constructor(@Inject(PG_POOL) private readonly db: Pool) {}
+  constructor(
+    @Inject(PG_POOL) private readonly db: Pool,
+    private readonly billing: BillingService,
+  ) {}
 
   invalidate() {
     this.snapshot = null;
@@ -65,7 +75,7 @@ export class AppConfigService {
 
   private async load(): Promise<Snapshot> {
     if (this.snapshot && Date.now() - this.snapshot.loadedAt < CACHE_MS) return this.snapshot;
-    const [flags, messages, config] = await Promise.all([
+    const [flags, messages, config, experiments] = await Promise.all([
       this.db.query<{ key: string; enabled: boolean; rollout_pct: number; rules: FlagRules }>(
         'SELECT key, enabled, rollout_pct, rules FROM feature_flags ORDER BY key',
       ),
@@ -76,11 +86,13 @@ export class AppConfigService {
       this.db.query<{ doc: AppConfigDoc }>(
         'SELECT doc FROM app_config_versions WHERE published_at IS NOT NULL ORDER BY published_at DESC, id DESC LIMIT 1',
       ),
+      this.db.query<{ key: string; variants: Variant[] }>('SELECT key, variants FROM experiments WHERE active ORDER BY key'),
     ]);
     this.snapshot = {
       flags: flags.rows.map((f) => ({ key: f.key, enabled: f.enabled, rolloutPct: f.rollout_pct, rules: f.rules ?? {} })),
       messages: messages.rows,
       config: config.rows[0]?.doc ?? DEFAULT_CONFIG,
+      experiments: experiments.rows,
       loadedAt: Date.now(),
     };
     return this.snapshot;
@@ -90,9 +102,38 @@ export class AppConfigService {
   async configFor(ctx: ClientContext): Promise<{ body: ClientConfig; etag: string }> {
     const s = await this.load();
     const flags = Object.fromEntries(s.flags.map((f) => [f.key, isOn(f, ctx)]));
-    const body: ClientConfig = { flags, config: s.config, messages: this.messagesFor(s.messages, ctx.locale) };
+    const [experiments, premium] = await Promise.all([this.assign(ctx.userId, s.experiments), this.billing.entitlement(ctx.userId)]);
+    const body: ClientConfig = { flags, experiments, premium, config: s.config, messages: this.messagesFor(s.messages, ctx.locale) };
     const etag = `"${createHash('sha256').update(JSON.stringify(body)).digest('base64url').slice(0, 27)}"`;
     return { body, etag };
+  }
+
+  /**
+   * The user's variant in each running experiment. Once assigned it never changes, even if
+   * the weights are edited later; new assignments are recorded so results can be counted.
+   */
+  private async assign(userId: string, running: { key: string; variants: Variant[] }[]): Promise<Record<string, string>> {
+    if (running.length === 0) return {};
+    const { rows } = await this.db.query<{ experiment_key: string; variant: string }>(
+      'SELECT experiment_key, variant FROM experiment_assignments WHERE user_id = $1',
+      [userId],
+    );
+    const known = new Map(rows.map((r) => [r.experiment_key, r.variant]));
+    const result: Record<string, string> = {};
+    const fresh: [string, string][] = [];
+    for (const e of running) {
+      const variant = known.get(e.key) ?? pickVariant(e.key, userId, e.variants);
+      if (!known.has(e.key)) fresh.push([e.key, variant]);
+      result[e.key] = variant;
+    }
+    if (fresh.length) {
+      await this.db.query(
+        `INSERT INTO experiment_assignments (experiment_key, user_id, variant)
+         SELECT k, $1, v FROM unnest($2::text[], $3::text[]) AS t(k, v) ON CONFLICT DO NOTHING`,
+        [userId, fresh.map((f) => f[0]), fresh.map((f) => f[1])],
+      );
+    }
+    return result;
   }
 
   /** Lines in the user's language where there are any for that mood, English otherwise. */
