@@ -6,6 +6,7 @@ import { adminFetch } from '@/lib/api';
 
 interface Pet {
   slug: string;
+  kind: 'buddy' | 'decor';
   name: string;
   youngName: string | null;
   description: string;
@@ -29,14 +30,15 @@ export default function PetsPage() {
   return (
     <div className="max-w-5xl">
       <PageHeader title="Pet catalog">
-        Buddies people can adopt with Droplets (1 per glass, up to 12 a day, plus 5 for reaching the goal). Phones show a buddy
-        drawn in code until its Rive file is published under Artwork. A new buddy also needs a drawing or Rive file in the app, so
-        keep it inactive until then.
+        Buddies and pond decorations people can get with Droplets (1 per glass, up to 12 a day, plus 5 for reaching the goal).
+        Phones show a buddy drawn in code until its Rive file is published under Artwork. A new buddy or decoration also needs a
+        drawing or Rive file in the app, so keep it hidden until then. Premium-only ones are adopted with Droplets too, but only by
+        Premium users.
       </PageHeader>
       <ErrorBox error={error} />
       <div className="mb-4">
         <Button variant="primary" onClick={() => setEditing('new')}>
-          New buddy
+          New buddy or decoration
         </Button>
       </div>
       {editing && (
@@ -54,6 +56,7 @@ export default function PetsPage() {
           <thead className="bg-slate-50 text-left text-xs text-slate-500">
             <tr>
               <th className="px-4 py-2 font-medium">Buddy</th>
+              <th className="px-4 py-2 font-medium">Kind</th>
               <th className="px-4 py-2 font-medium">Rarity</th>
               <th className="px-4 py-2 text-right font-medium">Price</th>
               <th className="px-4 py-2 font-medium">Grows up</th>
@@ -74,10 +77,18 @@ export default function PetsPage() {
                   <div className="font-mono text-xs text-slate-500">{p.slug}</div>
                   <div className="mt-1 max-w-sm text-xs text-slate-600">{p.description}</div>
                 </td>
+                <td className="px-4 py-2 text-slate-600">{p.kind === 'decor' ? 'Decoration' : 'Buddy'}</td>
                 <td className="px-4 py-2">
                   <Badge tone={tone(p.rarity)}>{p.rarity}</Badge>
                 </td>
-                <td className="px-4 py-2 text-right tabular-nums">{p.premiumOnly ? 'Premium' : p.price === 0 ? 'Free' : `${p.price.toLocaleString()} 💧`}</td>
+                <td className="px-4 py-2 text-right tabular-nums">
+                  {p.price === 0 ? 'Free' : `${p.price.toLocaleString()} 💧`}
+                  {p.premiumOnly && (
+                    <div>
+                      <Badge tone="amber">Premium only</Badge>
+                    </div>
+                  )}
+                </td>
                 <td className="px-4 py-2">{p.evolvesAtStreak ? `${p.evolvesAtStreak}-day streak` : '—'}</td>
                 <td className="px-4 py-2 text-right tabular-nums">{p.slug === 'olli' ? 'everyone' : p.owners.toLocaleString()}</td>
                 <td className="px-4 py-2 text-right tabular-nums">{p.activeUsers.toLocaleString()}</td>
@@ -96,6 +107,7 @@ export default function PetsPage() {
 
 function PetEditor({ pet, onClose, onSaved }: { pet: Pet | null; onClose: () => void; onSaved: () => Promise<void> }) {
   const [slug, setSlug] = useState(pet?.slug ?? '');
+  const [kind, setKind] = useState<Pet['kind']>(pet?.kind ?? 'buddy');
   const [name, setName] = useState(pet?.name ?? '');
   const [youngName, setYoungName] = useState(pet?.youngName ?? '');
   const [description, setDescription] = useState(pet?.description ?? '');
@@ -109,7 +121,7 @@ function PetEditor({ pet, onClose, onSaved }: { pet: Pet | null; onClose: () => 
 
   async function save() {
     const body = {
-      ...(pet ? {} : { slug }),
+      ...(pet ? {} : { slug, kind }),
       name,
       youngName: youngName.trim() || null,
       description,
@@ -130,13 +142,21 @@ function PetEditor({ pet, onClose, onSaved }: { pet: Pet | null; onClose: () => 
 
   return (
     <Card className="mb-6 space-y-4 ring-2 ring-blue-200">
-      <h2 className="text-lg font-semibold">{pet ? `Edit ${pet.name}` : 'New buddy'}</h2>
+      <h2 className="text-lg font-semibold">{pet ? `Edit ${pet.name}` : 'New buddy or decoration'}</h2>
       <ErrorBox error={error} />
       <div className="grid gap-4 md:grid-cols-2">
         {!pet && (
-          <Field label="Slug" hint="Short id the app uses, like 'turtle'. Can't be changed later.">
-            <input value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} className={inputClass} />
-          </Field>
+          <>
+            <Field label="Slug" hint="Short id the app uses, like 'turtle'. Can't be changed later.">
+              <input value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} className={inputClass} />
+            </Field>
+            <Field label="Kind" hint="A buddy lives in the pond; a decoration is placed in it. Can't be changed later.">
+              <select value={kind} onChange={(e) => setKind(e.target.value as Pet['kind'])} className={inputClass}>
+                <option value="buddy">Buddy</option>
+                <option value="decor">Decoration</option>
+              </select>
+            </Field>
+          </>
         )}
         <Field label="Name">
           <input value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
@@ -168,7 +188,8 @@ function PetEditor({ pet, onClose, onSaved }: { pet: Pet | null; onClose: () => 
             <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> In the shop (visible to users)
           </label>
           <label className="flex items-center gap-2">
-            <input type="checkbox" checked={premiumOnly} onChange={(e) => setPremiumOnly(e.target.checked)} /> Premium only
+            <input type="checkbox" checked={premiumOnly} onChange={(e) => setPremiumOnly(e.target.checked)} /> Premium only (still costs
+            the Droplets above)
           </label>
         </div>
       </div>

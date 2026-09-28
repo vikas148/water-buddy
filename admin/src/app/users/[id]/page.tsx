@@ -32,6 +32,108 @@ interface UserDetail {
   totals: { logs: number; ml: number; firstLog: string | null; lastLog: string | null };
   notes: { id: string; text: string; createdAt: string; admin: string }[];
   history: { id: string; action: string; reason: string | null; at: string; admin: string | null }[];
+  billing: Billing;
+}
+
+interface Billing {
+  entitlement: { premium: boolean; until: string | null; source: 'play' | 'promo' | null; plan: string | null; state: string | null; inTrial: boolean; autoRenew: boolean };
+  subscriptions: { product_id: string; base_plan: string | null; state: string; expires_at: string | null; auto_renew: boolean; in_trial: boolean; latest_order_id: string | null; created_at: string }[];
+  events: { id: string; event_type: string; received_at: string }[];
+  promos: { id: string; expires_at: string; reason: string; created_at: string; revoked_at: string | null; granted_by: string | null }[];
+}
+
+function GrantPremium({ onGrant }: { onGrant: (days: number) => void }) {
+  const [days, setDays] = useState('30');
+  const n = Number(days);
+  return (
+    <div className="flex gap-2">
+      <input value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ''))} className={`${inputClass} w-20`} aria-label="Days" />
+      <Button disabled={!n || n > 366} onClick={() => onGrant(n)}>
+        Give Premium for {n || '…'} days
+      </Button>
+    </div>
+  );
+}
+
+/** Premium status, how they got it, and the payment trail. Refunds happen in Play Console. */
+function PremiumCard({ billing, onGrant, onRevoke }: { billing: Billing; onGrant: (days: number) => void; onRevoke: () => void }) {
+  const e = billing.entitlement;
+  const activePromo = billing.promos.some((p) => !p.revoked_at && new Date(p.expires_at) > new Date());
+  return (
+    <Card>
+      <div className="mb-2 flex items-center gap-2">
+        <h2 className="font-medium">Premium</h2>
+        {e.premium ? <Badge tone="green">{e.source === 'promo' ? 'Promo' : e.inTrial ? 'Free trial' : 'Subscribed'}</Badge> : <Badge>Free</Badge>}
+      </div>
+      {e.premium && (
+        <>
+          <Row label="Until">{formatDate(e.until)}</Row>
+          {e.source === 'play' && (
+            <>
+              <Row label="Plan">{e.plan ?? '—'}</Row>
+              <Row label="State">{e.state}</Row>
+              <Row label="Renews">{e.autoRenew ? 'Yes' : 'No (canceled)'}</Row>
+            </>
+          )}
+        </>
+      )}
+      {billing.subscriptions.length > 0 && (
+        <>
+          <h3 className="mt-4 mb-1 text-sm text-slate-600">Google Play subscriptions</h3>
+          <ul className="space-y-1 text-xs">
+            {billing.subscriptions.map((s, i) => (
+              <li key={i} className="flex flex-wrap gap-2">
+                <span className="font-mono">{s.base_plan ?? s.product_id}</span>
+                <Badge tone={s.state === 'active' ? 'green' : s.state === 'grace' || s.state === 'on_hold' ? 'amber' : 'slate'}>{s.state}</Badge>
+                <span className="text-slate-500">
+                  since {formatDate(s.created_at)} · ends {formatDate(s.expires_at)}
+                  {s.latest_order_id && ` · ${s.latest_order_id}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {billing.promos.length > 0 && (
+        <>
+          <h3 className="mt-4 mb-1 text-sm text-slate-600">Promo Premium</h3>
+          <ul className="space-y-1 text-xs">
+            {billing.promos.map((p) => (
+              <li key={p.id} className="text-slate-700">
+                Until {formatDate(p.expires_at)}: {p.reason}
+                <span className="text-slate-500">
+                  {' '}
+                  ({p.granted_by ?? 'unknown'}
+                  {p.revoked_at && `, taken back ${formatDate(p.revoked_at)}`})
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {billing.events.length > 0 && (
+        <details className="mt-4 text-xs">
+          <summary className="cursor-pointer text-slate-600">Payment events ({billing.events.length})</summary>
+          <ul className="mt-1 space-y-0.5">
+            {billing.events.map((ev) => (
+              <li key={ev.id} className="text-slate-600">
+                <span className="font-mono">{ev.event_type}</span> · {formatDate(ev.received_at)}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <GrantPremium onGrant={onGrant} />
+        {activePromo && (
+          <Button variant="ghost" onClick={onRevoke}>
+            Take back promo
+          </Button>
+        )}
+      </div>
+      <p className="mt-2 text-xs text-slate-500">A promo never charges them. To refund a Play subscription, use Play Console → Order management.</p>
+    </Card>
+  );
 }
 
 function GrantDroplets({ onGrant }: { onGrant: (amount: number) => void }) {
@@ -186,6 +288,11 @@ export default function UserDetailPage() {
               </Row>
               <GrantDroplets onGrant={(amount) => act('grant-droplets', `Give ${amount} Droplets?`, 'They show up in their Collection straight away.', false, amount)} />
             </Card>
+            <PremiumCard
+              billing={u.billing}
+              onGrant={(days) => act('grant-premium', `Give ${days} days of Premium?`, 'Free, for example to make up for a problem. If they also subscribe, Premium lasts until the later end date.', false, days)}
+              onRevoke={() => act('revoke-premium', 'Take back their promo Premium?', 'Their Play subscription, if any, is not affected.')}
+            />
             <Card>
               <h2 className="mb-3 font-medium">Actions</h2>
               <div className="flex flex-wrap gap-2">
