@@ -33,6 +33,9 @@ class MainViewModel @Inject constructor(
     /** The buddy living in the pond (Olli until another is chosen in the collection). */
     val buddy: StateFlow<Buddy> = collection.buddy.stateIn(viewModelScope, SharingStarted.Eagerly, Buddy.OLLI)
 
+    /** Pond decorations switched on in the collection. */
+    val decor: StateFlow<Set<String>> = collection.decor.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
     /** Flags and settings from the admin panel (built-in values until fetched). */
     val config: StateFlow<RemoteConfig> = configRepository.config
 

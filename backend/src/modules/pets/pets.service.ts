@@ -6,7 +6,10 @@ import { DROPLETS, ProgressService } from '../logs/progress.service';
 /** Everyone starts with Olli, for free. */
 export const STARTER_PET = 'olli';
 
-/** The buddy collection: catalog, what you own, spending Droplets (the server checks the balance). */
+/**
+ * The collection: buddies and pond decorations, what you own, spending Droplets (the server
+ * checks the balance). Decorations are switched on and off; one buddy lives in the pond.
+ */
 @Injectable()
 export class PetsService {
   constructor(
@@ -17,19 +20,23 @@ export class PetsService {
   async list(userId: string) {
     const [pets, owned, user, balance, streaks] = await Promise.all([
       this.db.query('SELECT * FROM pets WHERE active ORDER BY sort, id'),
-      this.db.query('SELECT p.slug FROM user_pets up JOIN pets p ON p.id = up.pet_id WHERE up.user_id = $1', [userId]),
+      this.db.query('SELECT p.slug, up.is_active FROM user_pets up JOIN pets p ON p.id = up.pet_id WHERE up.user_id = $1', [userId]),
       this.db.query('SELECT active_pet FROM users WHERE id = $1', [userId]),
       this.progress.balance(userId),
       this.progress.streaks(userId),
     ]);
     const mine = new Set([STARTER_PET, ...owned.rows.map((r) => r.slug)]);
+    const placed = new Set(owned.rows.filter((r) => r.is_active).map((r) => r.slug));
     return {
       droplets: balance,
       rules: DROPLETS,
       streak: streaks,
       active: user.rows[0]?.active_pet ?? STARTER_PET,
+      /** Decorations switched on in the pond. */
+      decor: pets.rows.filter((p) => p.kind === 'decor' && placed.has(p.slug)).map((p) => p.slug),
       pets: pets.rows.map((p) => ({
         slug: p.slug,
+        kind: p.kind,
         name: p.name,
         youngName: p.young_name,
         description: p.description,
@@ -38,6 +45,7 @@ export class PetsService {
         premiumOnly: p.premium_only,
         evolvesAtStreak: p.evolves_at_streak,
         owned: mine.has(p.slug),
+        placed: placed.has(p.slug),
       })),
     };
   }
@@ -51,7 +59,7 @@ export class PetsService {
     try {
       await client.query('BEGIN');
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`wallet:${userId}`]);
-      const { rows } = await client.query('SELECT id, name, price_droplets, premium_only FROM pets WHERE slug = $1 AND active', [slug]);
+      const { rows } = await client.query('SELECT id, name, kind, price_droplets, premium_only FROM pets WHERE slug = $1 AND active', [slug]);
       const pet = rows[0];
       if (!pet) throw new NotFoundException('No such buddy');
       if (pet.premium_only) throw new ForbiddenException('This buddy comes with Premium');
@@ -62,7 +70,8 @@ export class PetsService {
         throw new BadRequestException(`You need ${pet.price_droplets - balance} more Droplets for ${pet.name}. Keep drinking!`);
       }
       await client.query('INSERT INTO wallet_txns (user_id, delta, reason, ref) VALUES ($1, $2, $3, $4)', [userId, -pet.price_droplets, 'adopt', slug]);
-      await client.query('INSERT INTO user_pets (user_id, pet_id) VALUES ($1, $2)', [userId, pet.id]);
+      // A new decoration goes straight into the pond.
+      await client.query('INSERT INTO user_pets (user_id, pet_id, is_active) VALUES ($1, $2, $3)', [userId, pet.id, pet.kind === 'decor']);
       await client.query('COMMIT');
     } catch (e) {
       await client.query('ROLLBACK');
@@ -77,12 +86,23 @@ export class PetsService {
   async activate(userId: string, slug: string) {
     if (slug !== STARTER_PET) {
       const { rows } = await this.db.query(
-        'SELECT 1 FROM user_pets up JOIN pets p ON p.id = up.pet_id WHERE up.user_id = $1 AND p.slug = $2',
+        "SELECT 1 FROM user_pets up JOIN pets p ON p.id = up.pet_id WHERE up.user_id = $1 AND p.slug = $2 AND p.kind = 'buddy'",
         [userId, slug],
       );
       if (!rows[0]) throw new ForbiddenException("That buddy isn't yours yet");
     }
     await this.db.query('UPDATE users SET active_pet = $2 WHERE id = $1', [userId, slug]);
+    return this.list(userId);
+  }
+
+  /** Shows or hides an owned decoration in the pond. */
+  async place(userId: string, slug: string, on: boolean) {
+    const { rowCount } = await this.db.query(
+      `UPDATE user_pets up SET is_active = $3 FROM pets p
+       WHERE p.id = up.pet_id AND up.user_id = $1 AND p.slug = $2 AND p.kind = 'decor'`,
+      [userId, slug, on],
+    );
+    if (!rowCount) throw new ForbiddenException("That decoration isn't yours yet");
     return this.list(userId);
   }
 }

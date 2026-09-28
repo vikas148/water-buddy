@@ -43,7 +43,10 @@ interface WaterBuddyApi {
     @GET("v1/pets") suspend fun collection(): CollectionDto
     @POST("v1/pets/{slug}/adopt") suspend fun adopt(@Path("slug") slug: String): CollectionDto
     @POST("v1/pets/{slug}/activate") suspend fun activate(@Path("slug") slug: String): CollectionDto
+    @POST("v1/pets/{slug}/place") suspend fun place(@Path("slug") slug: String, @Body body: PlaceDto): CollectionDto
 }
+
+@Serializable data class PlaceDto(val on: Boolean)
 
 /** Only the fields that are set are changed. */
 @Serializable
@@ -87,6 +90,8 @@ data class FriendDto(
 @Serializable
 data class PetDto(
     val slug: String,
+    /** "buddy" or "decor" (pond decoration). */
+    val kind: String = "buddy",
     val name: String,
     val youngName: String? = null,
     val description: String = "",
@@ -95,6 +100,8 @@ data class PetDto(
     val premiumOnly: Boolean = false,
     val evolvesAtStreak: Int? = null,
     val owned: Boolean = false,
+    /** Decorations only: switched on in the pond. */
+    val placed: Boolean = false,
 )
 
 @Serializable
@@ -103,6 +110,8 @@ data class CollectionDto(
     val rules: DropletRulesDto = DropletRulesDto(),
     val streak: StreakDto = StreakDto(),
     val active: String = "olli",
+    /** Decorations switched on in the pond. */
+    val decor: List<String> = emptyList(),
     val pets: List<PetDto> = emptyList(),
 )
 

@@ -6,6 +6,7 @@ import { PG_POOL } from '../../infra/database/database.module';
 
 export interface PetInput {
   slug?: string;
+  kind?: string;
   name?: string;
   youngName?: string | null;
   description?: string;
@@ -35,6 +36,7 @@ export class AdminSocialService {
     );
     return rows.map((p) => ({
       slug: p.slug,
+      kind: p.kind,
       name: p.name,
       youngName: p.young_name,
       description: p.description,
@@ -63,9 +65,9 @@ export class AdminSocialService {
     if (!p.name) throw new BadRequestException('Give the buddy a name');
     this.validate(p);
     const { rows } = await this.db.query(
-      `INSERT INTO pets (slug, name, young_name, description, rarity, price_droplets, premium_only, active, evolves_at_streak, sort)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (slug) DO NOTHING RETURNING slug`,
-      [p.slug, p.name.trim(), p.youngName ?? null, p.description ?? '', p.rarity ?? 'common', p.price ?? 0, p.premiumOnly ?? false, p.active ?? false, p.evolvesAtStreak ?? null, p.sort ?? 100],
+      `INSERT INTO pets (slug, kind, name, young_name, description, rarity, price_droplets, premium_only, active, evolves_at_streak, sort)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (slug) DO NOTHING RETURNING slug`,
+      [p.slug, p.kind === 'decor' ? 'decor' : 'buddy', p.name.trim(), p.youngName ?? null, p.description ?? '', p.rarity ?? 'common', p.price ?? 0, p.premiumOnly ?? false, p.active ?? false, p.evolvesAtStreak ?? null, p.sort ?? 100],
     );
     if (!rows[0]) throw new ConflictException(`A buddy called ${p.slug} already exists`);
     await this.audit.record({ adminId: admin.id, action: 'pet.create', target: `pet:${p.slug}`, after: p });

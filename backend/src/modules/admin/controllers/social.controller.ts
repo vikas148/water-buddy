@@ -8,6 +8,7 @@ import { AdminSocialService } from '../admin-social.service';
 /** Detailed checks (ranges, rarities, Olli stays free) are in AdminSocialService. */
 class PetDto {
   @IsOptional() @IsString() @MaxLength(31) slug?: string;
+  @IsOptional() @IsIn(['buddy', 'decor']) kind?: string;
   @IsOptional() @IsString() @MaxLength(30) name?: string;
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() @MaxLength(30) youngName?: string | null;
   @IsOptional() @IsString() @MaxLength(300) description?: string;

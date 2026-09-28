@@ -247,6 +247,18 @@ describe('v1.1 social: Droplets, friends, nudges, buddies (e2e)', () => {
       expect((await http().get('/v1/friends').set(as('bo')).expect(200)).body[0].pet).toBe('froggy');
     });
 
+    it('buys pond decorations and switches them on and off', async () => {
+      const ana = await user('ana');
+      await http().post(`/admin/users/${ana}/actions`).set(as('helper')).send({ action: 'grant-droplets', amount: 100, reason: 'test' }).expect(200);
+      const bought = (await http().post('/v1/pets/lotus/adopt').set(as('ana')).expect(200)).body;
+      expect(bought.decor).toEqual(['lotus']); // straight into the pond
+      expect(bought.droplets).toBe(40);
+      expect(bought.pets.find((p: { slug: string }) => p.slug === 'lotus')).toMatchObject({ kind: 'decor', owned: true, placed: true });
+      expect((await http().post('/v1/pets/lotus/place').set(as('ana')).send({ on: false }).expect(200)).body.decor).toEqual([]);
+      await http().post('/v1/pets/lanterns/place').set(as('ana')).send({ on: true }).expect(403); // not bought
+      await http().post('/v1/pets/lotus/activate').set(as('ana')).expect(403); // decorations can't live in the pond as a buddy
+    });
+
     it('lets the content team price buddies, but Olli stays free', async () => {
       await http().patch('/admin/pets/froggy').set(as('helper')).send({ price: 10 }).expect(403);
       expect((await http().patch('/admin/pets/froggy').set(as('writer')).send({ price: 120 }).expect(200)).body.price).toBe(120);

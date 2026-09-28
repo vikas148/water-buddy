@@ -6,6 +6,7 @@ import com.waterbuddy.core.data.settings.ActiveBuddy
 import com.waterbuddy.core.data.settings.SettingsRepository
 import com.waterbuddy.core.model.Buddy
 import com.waterbuddy.core.network.CollectionDto
+import com.waterbuddy.core.network.PlaceDto
 import com.waterbuddy.core.network.WaterBuddyApi
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -51,6 +52,9 @@ class CollectionRepository @Inject constructor(
         Buddy(active.slug, if (grownUp) active.name else active.youngName ?: active.name, grownUp)
     }.distinctUntilChanged()
 
+    /** Pond decorations switched on (drawn by the pond on every screen). */
+    val decor: Flow<Set<String>> = _collection.map { it?.decor?.toSet() ?: emptySet() }.distinctUntilChanged()
+
     private fun load(): CollectionDto? = runCatching {
         if (file.isFile) json.decodeFromString(CollectionDto.serializer(), file.readText()) else null
     }.getOrNull()
@@ -68,6 +72,8 @@ class CollectionRepository @Inject constructor(
     suspend fun adopt(slug: String): Result<CollectionDto> = apiCall { store(api.adopt(slug)) }
 
     suspend fun activate(slug: String): Result<CollectionDto> = apiCall { store(api.activate(slug)) }
+
+    suspend fun place(slug: String, on: Boolean): Result<CollectionDto> = apiCall { store(api.place(slug, PlaceDto(on))) }
 
     /** After account deletion. */
     fun clear() {

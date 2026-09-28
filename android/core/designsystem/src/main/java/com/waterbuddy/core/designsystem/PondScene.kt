@@ -37,6 +37,7 @@ fun PondScene(
     waterTop: Float = 0.62f,
     night: Boolean = false,
     animate: Boolean = true,
+    decor: Set<String> = LocalPondDecor.current,
 ) {
     val level by animateFloatAsState(waterTop, tween(900), label = "water")
     val phase = if (animate) {
@@ -51,6 +52,7 @@ fun PondScene(
     Canvas(modifier) {
         // Each layer uses the artist's image when one is published, otherwise the drawing.
         art?.sky?.let { drawCover(it) } ?: drawSky(night)
+        drawDecorBack(decor)
         art?.far?.let { drawCover(it) } ?: run {
             drawHills(night)
             drawWaterfall(level, phase.first, night)
@@ -58,6 +60,7 @@ fun PondScene(
         }
         art?.water?.let { drawWaterLayer(it, level) } ?: drawWater(level, phase.first, night)
         art?.front?.let { drawBottom(it) } ?: drawLilyPads(level, phase.first)
+        drawDecorFront(decor, level, phase.first, phase.second, night)
         drawSparkles(level, phase.second, night)
     }
 }

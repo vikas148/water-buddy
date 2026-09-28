@@ -35,8 +35,9 @@ class MainActivity : ComponentActivity() {
             val art by viewModel.art.collectAsStateWithLifecycle()
             val config by viewModel.config.collectAsStateWithLifecycle()
             val buddy by viewModel.buddy.collectAsStateWithLifecycle()
+            val decor by viewModel.decor.collectAsStateWithLifecycle()
             WaterBuddyTheme(mode) {
-                ProvideArt(art, buddy) {
+                ProvideArt(art, buddy, decor) {
                     Surface {
                         if (BuildConfig.VERSION_CODE < config.minSupportedVersion) {
                             UpdateRequiredScreen()

@@ -54,6 +54,7 @@ import com.waterbuddy.core.data.domain.ObserveHistory
 import com.waterbuddy.core.data.social.CollectionRepository
 import com.waterbuddy.core.data.social.problem
 import com.waterbuddy.core.designsystem.FrostedCard
+import com.waterbuddy.core.designsystem.PondDecorPreview
 import com.waterbuddy.core.designsystem.PondScene
 import com.waterbuddy.core.designsystem.PrimaryButton
 import com.waterbuddy.core.designsystem.WaterColors
@@ -104,7 +105,15 @@ class CollectionViewModel @Inject constructor(
     fun adopt(pet: PetDto) {
         viewModelScope.launch {
             repository.adopt(pet.slug)
-                .onSuccess { messages.send("Welcome, ${pet.youngName ?: pet.name}! 🎉") }
+                .onSuccess { messages.send(if (pet.kind == "decor") "${pet.name} added to your pond! 🎉" else "Welcome, ${pet.youngName ?: pet.name}! 🎉") }
+                .onFailure { messages.send(it.problem.message) }
+        }
+    }
+
+    fun place(pet: PetDto, on: Boolean) {
+        viewModelScope.launch {
+            repository.place(pet.slug, on)
+                .onSuccess { messages.send(if (on) "${pet.name} added to your pond!" else "${pet.name} put away") }
                 .onFailure { messages.send(it.problem.message) }
         }
     }
@@ -178,8 +187,18 @@ fun CollectionScreen(viewModel: CollectionViewModel = hiltViewModel()) {
                         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp)) }
                     }
                 }
-                items(c?.pets.orEmpty(), key = { it.slug }) { pet ->
+                items(c?.pets.orEmpty().filter { it.kind != "decor" }, key = { it.slug }) { pet ->
                     BuddyCard(pet, active = c?.active == pet.slug, grownUp = grownUp(pet), onClick = { selected = pet.slug })
+                }
+                val decorations = c?.pets.orEmpty().filter { it.kind == "decor" }
+                if (decorations.isNotEmpty()) {
+                    item(span = { GridItemSpan(2) }) {
+                        Column(Modifier.padding(top = 12.dp)) {
+                            Text("Pond decorations", style = MaterialTheme.typography.titleLarge)
+                            Text("Make your pond yours. Switch them on and off any time.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    items(decorations, key = { it.slug }) { d -> DecorCard(d, onClick = { selected = d.slug }) }
                 }
             }
         }
@@ -187,7 +206,11 @@ fun CollectionScreen(viewModel: CollectionViewModel = hiltViewModel()) {
     }
 
     val pet = c?.pets?.firstOrNull { it.slug == selected }
-    if (pet != null && c != null) {
+    if (pet != null && c != null && pet.kind == "decor") {
+        ModalBottomSheet(onDismissRequest = { selected = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            DecorSheet(pet, c.droplets, onBuy = { viewModel.adopt(pet) }, onPlace = { on -> viewModel.place(pet, on) })
+        }
+    } else if (pet != null && c != null) {
         // Fully open, so the Adopt button is never hidden below the fold.
         ModalBottomSheet(onDismissRequest = { selected = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             BuddySheet(
@@ -199,6 +222,59 @@ fun CollectionScreen(viewModel: CollectionViewModel = hiltViewModel()) {
                 onAdopt = { viewModel.adopt(pet) },
                 onActivate = { viewModel.activate(pet); selected = null },
             )
+        }
+    }
+}
+
+@Composable
+private fun DecorCard(d: PetDto, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        Modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
+            .then(if (d.placed) Modifier.border(2.dp, WaterColors.Leaf, shape) else Modifier)
+            .clickable(role = Role.Button, onClickLabel = "Open ${d.name}", onClick = onClick)
+            .padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        PondDecorPreview(d.slug, Modifier.size(96.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFFDDF1FB)))
+        Text(d.name, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+        Text(
+            when {
+                d.placed -> "In your pond"
+                d.owned -> "Yours"
+                else -> "${d.price} Droplets"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = if (d.placed) WaterColors.Leaf else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun DecorSheet(d: PetDto, droplets: Int, onBuy: () -> Unit, onPlace: (Boolean) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        PondDecorPreview(d.slug, Modifier.size(160.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFFDDF1FB)))
+        Text(d.name, style = MaterialTheme.typography.headlineSmall)
+        Text(d.description, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        when {
+            !d.owned -> {
+                val short = d.price - droplets
+                PrimaryButton(
+                    if (short > 0) "$short more Droplets needed" else "Buy for ${d.price} Droplets",
+                    onClick = onBuy,
+                    enabled = short <= 0,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            d.placed -> PrimaryButton("Put it away", onClick = { onPlace(false) }, modifier = Modifier.fillMaxWidth())
+            else -> PrimaryButton("Show in my pond", onClick = { onPlace(true) }, modifier = Modifier.fillMaxWidth())
         }
     }
 }
