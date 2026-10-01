@@ -7,7 +7,7 @@ import { configureApp } from '../src/app.setup';
 import { PG_POOL } from '../src/infra/database/database.module';
 import { AccountAdmin, TokenVerifier } from '../src/infra/firebase/token-verifier';
 import { REDIS } from '../src/infra/redis/redis.module';
-import { PlayApi, PlaySubscription } from '../src/modules/billing/play-api';
+import { PlayApi, PlayProductPurchase, PlaySubscription } from '../src/modules/billing/play-api';
 import { PushSender } from '../src/modules/notifications/push';
 
 class FakeVerifier extends TokenVerifier {
@@ -55,6 +55,26 @@ class FakePlay extends PlayApi {
     const s = this.subs.get(token);
     if (s) s.acknowledged = true;
   }
+
+  products = new Map<string, PlayProductPurchase>();
+  consumed: string[] = [];
+
+  setProduct(token: string, over: Partial<PlayProductPurchase> = {}) {
+    this.products.set(token, { state: 'purchased', consumed: false, orderId: `GPA.${token}`, quantity: 1, ...over });
+  }
+
+  async getProductPurchase(_productId: string, token: string) {
+    if (this.down) throw new Error('Play is down');
+    const p = this.products.get(token);
+    if (!p) throw new Error('not found');
+    return p;
+  }
+
+  async consumeProduct(_productId: string, token: string) {
+    this.consumed.push(token);
+    const p = this.products.get(token);
+    if (p) p.consumed = true;
+  }
 }
 
 describe('v1.2 Premium: Play purchases, notifications, promos, experiments (e2e)', () => {
@@ -94,8 +114,11 @@ describe('v1.2 Premium: Play purchases, notifications, promos, experiments (e2e)
       `INSERT INTO experiments (key, variants) VALUES ('paywall_plan', '[{"key": "yearly", "weight": 50}, {"key": "monthly", "weight": 50}]')
        ON CONFLICT (key) DO UPDATE SET active = false, variants = EXCLUDED.variants, started_at = NULL, ended_at = NULL`,
     );
+    await db.query('TRUNCATE product_purchases');
     play.subs.clear();
     play.acknowledged = [];
+    play.products.clear();
+    play.consumed = [];
     play.down = false;
   });
 
@@ -232,6 +255,62 @@ describe('v1.2 Premium: Play purchases, notifications, promos, experiments (e2e)
     expect(variant).toMatchObject({ assigned: 1, converted: 1, rate: 100 });
   });
 
+  const buyPack = (uid: string, token: string, productId = 'droplets_500') =>
+    http().post('/v1/billing/verify-product').set(as(uid)).send({ productId, purchaseToken: token, priceMicros: 49_000_000, currency: 'INR' });
+  const droplets = async (uid: string) => (await http().get('/v1/pets').set(as(uid)).expect(200)).body.droplets as number;
+
+  it('adds Droplets for a bought pack exactly once, and consumes it', async () => {
+    await user('ana');
+    const before = await droplets('ana');
+    play.setProduct('pack-aaaaaaaa');
+    expect((await buyPack('ana', 'pack-aaaaaaaa').expect(200)).body).toEqual({ granted: 500, pending: false, droplets: before + 500 });
+    expect(play.consumed).toEqual(['pack-aaaaaaaa']);
+    // The app retries, or finds the purchase again on the next start: no second payout.
+    expect((await buyPack('ana', 'pack-aaaaaaaa').expect(200)).body).toMatchObject({ granted: 0, droplets: before + 500 });
+    expect((await db.query('SELECT consumed, droplets FROM product_purchases')).rows).toEqual([{ consumed: true, droplets: 500 }]);
+
+    play.setProduct('pack-bbbbbbbb', { quantity: 2 });
+    expect((await buyPack('ana', 'pack-bbbbbbbb', 'droplets_1200').expect(200)).body.granted).toBe(2400);
+    expect(await droplets('ana')).toBe(before + 2900);
+  });
+
+  it('waits for pending payments and refuses unknown, cancelled or unchecked packs', async () => {
+    await user('ana');
+    const before = await droplets('ana');
+    play.setProduct('pack-cccccccc', { state: 'pending' });
+    expect((await buyPack('ana', 'pack-cccccccc').expect(200)).body).toMatchObject({ granted: 0, pending: true });
+    expect(play.consumed).toEqual([]);
+    play.setProduct('pack-cccccccc');
+    expect((await buyPack('ana', 'pack-cccccccc').expect(200)).body.granted).toBe(500);
+
+    await buyPack('ana', 'pack-cccccccc', 'premium').expect(400);
+    play.setProduct('pack-dddddddd', { state: 'canceled' });
+    await buyPack('ana', 'pack-dddddddd').expect(400);
+    play.down = true;
+    await buyPack('ana', 'pack-eeeeeeee').expect(502);
+    expect(await droplets('ana')).toBe(before + 500);
+  });
+
+  it('a refunded pack takes its Droplets back', async () => {
+    await user('ana');
+    const before = await droplets('ana');
+    play.setProduct('pack-ffffffff');
+    await buyPack('ana', 'pack-ffffffff').expect(200);
+    await rtdn({ oneTimeProductNotification: { notificationType: 1, purchaseToken: 'pack-ffffffff', sku: 'droplets_500' } }).expect(200);
+    await rtdn({ voidedPurchaseNotification: { purchaseToken: 'pack-ffffffff', orderId: 'GPA.pack-ffffffff', productType: 2 } }).expect(200);
+    await rtdn({ voidedPurchaseNotification: { purchaseToken: 'pack-ffffffff', orderId: 'GPA.pack-ffffffff', productType: 2 } }).expect(200);
+    expect(await droplets('ana')).toBe(before);
+    expect((await db.query("SELECT reason, delta FROM wallet_txns WHERE reason IN ('purchase', 'refund') ORDER BY id")).rows).toEqual([
+      { reason: 'purchase', delta: 500 },
+      { reason: 'refund', delta: -500 },
+    ]);
+    expect((await db.query('SELECT event_type FROM billing_events WHERE user_id IS NOT NULL ORDER BY id')).rows.map((r) => r.event_type)).toEqual([
+      'droplets_purchased',
+      'pack_purchased',
+      'droplets_refunded',
+    ]);
+  });
+
   it('shows revenue and subscribers to admins', async () => {
     await user('ana');
     play.set('token-jjjjjjjj', { basePlanId: 'yearly', expiresAt: inDays(365) });
@@ -241,5 +320,11 @@ describe('v1.2 Premium: Play purchases, notifications, promos, experiments (e2e)
     expect(summary.plans).toEqual([expect.objectContaining({ plan: 'yearly', subscribers: 1, mrrMicros: 49_916_666, currency: 'INR' })]);
     expect(summary.new_30d).toBe(1);
     expect((await http().get('/admin/payments/subscriptions').set(as('boss')).expect(200)).body).toHaveLength(1);
+
+    play.setProduct('pack-gggggggg');
+    await buyPack('ana', 'pack-gggggggg').expect(200);
+    expect((await http().get('/admin/payments').set(as('boss')).expect(200)).body.packs30d).toEqual([
+      { productId: 'droplets_500', sold: 1, refunded: 0, revenueMicros: 49_000_000, currency: 'INR' },
+    ]);
   });
 });

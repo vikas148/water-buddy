@@ -1,13 +1,23 @@
 import { BadGatewayException, BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
 import { Pool } from 'pg';
 import { PG_POOL } from '../../infra/database/database.module';
-import { PlayApi, PlaySubscription } from './play-api';
+import { ProgressService } from '../logs/progress.service';
+import { PlayApi, PlayProductPurchase, PlaySubscription } from './play-api';
 
 /** States in which a subscription gives Premium (canceled ones run until they expire). */
 export const ENTITLED_STATES = ['active', 'canceled', 'grace'];
 
 /** Subscription products the app sells (Play Console product ids). */
 const PRODUCTS = (process.env.PREMIUM_PRODUCT_IDS ?? 'premium').split(',').map((s) => s.trim());
+
+/** Droplet packs (one-time Play products): product id to Droplets, from DROPLET_PACKS="id:amount,...". */
+export const DROPLET_PACKS: Record<string, number> = Object.fromEntries(
+  (process.env.DROPLET_PACKS ?? 'droplets_500:500,droplets_1200:1200,droplets_3000:3000')
+    .split(',')
+    .map((s) => s.split(':').map((x) => x.trim()))
+    .filter(([id, n]) => id && Number(n) > 0)
+    .map(([id, n]) => [id, Number(n)]),
+);
 
 export interface Entitlement {
   premium: boolean;
@@ -53,6 +63,7 @@ export class BillingService {
   constructor(
     @Inject(PG_POOL) private readonly db: Pool,
     private readonly play: PlayApi,
+    private readonly progress: ProgressService,
   ) {}
 
   async entitlement(userId: string): Promise<Entitlement> {
@@ -168,6 +179,58 @@ export class BillingService {
   }
 
   /**
+   * POST /v1/billing/verify-product: a Droplet pack was bought. Checks it with Play, adds the
+   * Droplets once per purchase (verifying again is safe), then consumes it so it can be bought again.
+   */
+  async verifyProduct(userId: string, productId: string, token: string, price?: { micros?: number; currency?: string }) {
+    const perPack = DROPLET_PACKS[productId];
+    if (!perPack) throw new BadRequestException('That is not a Water Buddy product');
+    let p: PlayProductPurchase;
+    try {
+      p = await this.play.getProductPurchase(productId, token);
+    } catch (e) {
+      this.log.error(`Play product lookup failed: ${e}`);
+      throw new BadGatewayException("Couldn't check the purchase with Google Play. Please try again.");
+    }
+    if (p.state === 'pending') return { granted: 0, pending: true, droplets: await this.progress.balance(userId) };
+    if (p.state !== 'purchased') throw new BadRequestException('That purchase was cancelled');
+
+    const amount = perPack * Math.max(1, p.quantity);
+    const client = await this.db.connect();
+    let granted = 0;
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`wallet:${userId}`]);
+      const ins = await client.query(
+        `INSERT INTO product_purchases (purchase_token, user_id, product_id, order_id, droplets, price_micros, currency, consumed)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (purchase_token) DO NOTHING RETURNING purchase_token`,
+        [token, userId, productId, p.orderId, amount, price?.micros ?? null, price?.currency ?? null, p.consumed],
+      );
+      if (ins.rows[0]) {
+        await client.query('INSERT INTO wallet_txns (user_id, delta, reason, ref) VALUES ($1, $2, $3, $4)', [userId, amount, 'purchase', p.orderId ?? productId]);
+        granted = amount;
+      }
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+    await this.event(userId, token, granted ? 'droplets_purchased' : 'droplets_verified_again', { productId, orderId: p.orderId, droplets: amount });
+    if (!p.consumed) {
+      try {
+        await this.play.consumeProduct(productId, token);
+        await this.db.query('UPDATE product_purchases SET consumed = true WHERE purchase_token = $1', [token]);
+      } catch (e) {
+        // The Droplets are in; the app consumes it too, and the next verify retries.
+        this.log.warn(`Consume failed for ${p.orderId}: ${e}`);
+      }
+    }
+    return { granted, pending: false, droplets: await this.progress.balance(userId) };
+  }
+
+  /**
    * Play's real-time developer notifications (Pub/Sub push). Looks the purchase up again rather
    * than trusting the message, and keeps every event for the payment timeline.
    */
@@ -178,6 +241,7 @@ export class BillingService {
       testNotification?: object;
       subscriptionNotification?: { notificationType: number; purchaseToken: string; subscriptionId: string };
       voidedPurchaseNotification?: { purchaseToken: string; orderId: string; refundType?: number };
+      oneTimeProductNotification?: { notificationType: number; purchaseToken: string; sku: string };
     };
     try {
       msg = JSON.parse(Buffer.from(raw, 'base64').toString('utf8'));
@@ -190,11 +254,30 @@ export class BillingService {
     }
     if (msg.voidedPurchaseNotification) {
       const { purchaseToken } = msg.voidedPurchaseNotification;
+      // A refunded Droplet pack takes its Droplets back (the balance may dip below zero).
+      const pack = await this.db.query(
+        'UPDATE product_purchases SET refunded_at = now() WHERE purchase_token = $1 AND refunded_at IS NULL RETURNING user_id, droplets, order_id',
+        [purchaseToken],
+      );
+      if (pack.rows[0]) {
+        const { user_id, droplets, order_id } = pack.rows[0];
+        await this.db.query('INSERT INTO wallet_txns (user_id, delta, reason, ref) VALUES ($1, $2, $3, $4)', [user_id, -droplets, 'refund', order_id ?? purchaseToken.slice(0, 40)]);
+        await this.event(user_id, purchaseToken, 'droplets_refunded', msg.voidedPurchaseNotification);
+        return { ok: true };
+      }
       const { rows } = await this.db.query(
         "UPDATE subscriptions SET state = 'revoked', updated_at = now() WHERE purchase_token = $1 RETURNING user_id",
         [purchaseToken],
       );
       await this.event(rows[0]?.user_id ?? null, purchaseToken, 'refunded', msg.voidedPurchaseNotification);
+      return { ok: true };
+    }
+    if (msg.oneTimeProductNotification) {
+      // A Droplet pack was bought (1) or a pending payment was cancelled (2). The app adds the Droplets when it
+      // reports the purchase (also on its next start), so this is only kept for support.
+      const p = msg.oneTimeProductNotification;
+      const { rows } = await this.db.query('SELECT user_id FROM product_purchases WHERE purchase_token = $1', [p.purchaseToken]);
+      await this.event(rows[0]?.user_id ?? null, p.purchaseToken, p.notificationType === 2 ? 'pack_canceled' : 'pack_purchased', p);
       return { ok: true };
     }
     const n = msg.subscriptionNotification;

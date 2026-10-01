@@ -40,6 +40,7 @@ interface Billing {
   subscriptions: { product_id: string; base_plan: string | null; state: string; expires_at: string | null; auto_renew: boolean; in_trial: boolean; latest_order_id: string | null; created_at: string }[];
   events: { id: string; event_type: string; received_at: string }[];
   promos: { id: string; expires_at: string; reason: string; created_at: string; revoked_at: string | null; granted_by: string | null }[];
+  packs?: { product_id: string; order_id: string | null; droplets: number; refunded_at: string | null; created_at: string }[];
 }
 
 function GrantPremium({ onGrant }: { onGrant: (days: number) => void }) {
@@ -88,6 +89,24 @@ function PremiumCard({ billing, onGrant, onRevoke }: { billing: Billing; onGrant
                 <span className="text-slate-500">
                   since {formatDate(s.created_at)} · ends {formatDate(s.expires_at)}
                   {s.latest_order_id && ` · ${s.latest_order_id}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {!!billing.packs?.length && (
+        <>
+          <h3 className="mt-4 mb-1 text-sm text-slate-600">Droplet packs</h3>
+          <ul className="space-y-1 text-xs">
+            {billing.packs.map((p, i) => (
+              <li key={p.order_id ?? i} className="flex flex-wrap gap-2">
+                <span className="font-mono">{p.product_id}</span>
+                <span>+{p.droplets.toLocaleString()} Droplets</span>
+                {p.refunded_at && <Badge tone="red">refunded</Badge>}
+                <span className="text-slate-500">
+                  {formatDate(p.created_at)}
+                  {p.order_id && ` · ${p.order_id}`}
                 </span>
               </li>
             ))}

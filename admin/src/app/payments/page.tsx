@@ -13,6 +13,7 @@ interface Summary {
   on_hold: number;
   unacknowledged: number;
   promoPremium: number;
+  packs30d: { productId: string; sold: number; refunded: number; revenueMicros: number; currency: string | null }[];
 }
 
 interface Subscription {
@@ -71,7 +72,7 @@ export default function PaymentsPage() {
   return (
     <div className="max-w-6xl">
       <PageHeader title="Payments">
-        Premium subscriptions as Google Play reports them. Play is the source of truth: refunds, cancellations and payment problems
+        Premium subscriptions and Droplet packs as Google Play reports them. Play is the source of truth: refunds, cancellations and payment problems
         are handled in Play Console, and show up here within minutes (real-time notifications) or by the next nightly check.
       </PageHeader>
       <ErrorBox error={error ?? subsError} />
@@ -122,6 +123,37 @@ export default function PaymentsPage() {
                     <td className="px-4 py-2 text-right tabular-nums">{p.in_grace}</td>
                     <td className="px-4 py-2 text-right tabular-nums">{p.canceling}</td>
                     <td className="px-4 py-2 text-right tabular-nums">{money(p.mrrMicros, p.currency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+
+          <h2 className="mt-8 mb-2 text-lg font-semibold text-slate-800">Droplet packs, last 30 days</h2>
+          <Card className="overflow-x-auto p-0">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 text-left text-xs text-slate-500">
+                <tr>
+                  <th className="px-4 py-2 font-medium">Pack</th>
+                  <th className="px-4 py-2 text-right font-medium">Sold</th>
+                  <th className="px-4 py-2 text-right font-medium">Refunded</th>
+                  <th className="px-4 py-2 text-right font-medium">Revenue</th>
+                </tr>
+              </thead>
+              <tbody>
+                {s.packs30d.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-3 text-slate-500">
+                      No packs sold in the last 30 days.
+                    </td>
+                  </tr>
+                )}
+                {s.packs30d.map((p) => (
+                  <tr key={p.productId} className="border-t border-slate-100">
+                    <td className="px-4 py-2 font-mono">{p.productId}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{p.sold}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{p.refunded}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{money(p.revenueMicros, p.currency)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -52,8 +52,9 @@ and we never sell your data or use it for advertising.</p>
   <li><b>App version, country and language</b> of your phone, to decide which features and languages you get.</li>
   <li><b>Friends:</b> if you use Friends, the name you choose, your friend code, who you're friends with, and nudges
     you send. Friends see your name, your buddy and how much water you've had today.</li>
-  <li><b>Premium:</b> if you subscribe, the state of your subscription from Google Play (for example active or
-    renewing on a date). Google handles the payment; we never see your card or bank details.</li>
+  <li><b>Purchases:</b> if you subscribe to Premium or buy Droplets, what you bought and when, its Google Play order
+    number, and the state of your subscription (for example active or renewing on a date). Google handles the
+    payment; we never see your card or bank details.</li>
   <li><b>Crash reports and app usage statistics</b> through Firebase Crashlytics and Google Analytics, to fix bugs
     and see which features help.</li>
 </ul>
@@ -68,7 +69,8 @@ analytics). They process data on our behalf and may not use it for their own pur
 
 <h2>How long we keep it</h2>
 <p>For as long as you have an account. When you delete it, your water log, settings and account are deleted from
-our servers straight away; backups are overwritten within 30 days.</p>
+our servers straight away; backups are overwritten within 30 days. Records of purchases (what was bought, when, and
+the order number) are kept as long as tax and payment rules require, separate from everything else.</p>
 
 <h2>Your choices</h2>
 <ul>

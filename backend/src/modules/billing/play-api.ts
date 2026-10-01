@@ -17,10 +17,21 @@ export interface PlaySubscription {
   startedAt: Date | null;
 }
 
+/** A one-time product purchase (Droplet packs), from purchases.products.get. */
+export interface PlayProductPurchase {
+  state: 'purchased' | 'canceled' | 'pending';
+  consumed: boolean;
+  orderId: string | null;
+  quantity: number;
+}
+
 /** Google Play Developer API. Abstract so tests don't call Google. */
 export abstract class PlayApi {
   abstract getSubscription(purchaseToken: string): Promise<PlaySubscription>;
   abstract acknowledge(productId: string, purchaseToken: string): Promise<void>;
+  abstract getProductPurchase(productId: string, purchaseToken: string): Promise<PlayProductPurchase>;
+  /** Marks a consumable as used, so it can be bought again (and counts as acknowledged). */
+  abstract consumeProduct(productId: string, purchaseToken: string): Promise<void>;
 }
 
 const STATES: Record<string, string> = {
@@ -65,6 +76,21 @@ export class GooglePlayApi extends PlayApi {
       linkedPurchaseToken: data.linkedPurchaseToken ?? null,
       startedAt: data.startTime ? new Date(data.startTime) : null,
     };
+  }
+
+  async getProductPurchase(productId: string, purchaseToken: string): Promise<PlayProductPurchase> {
+    const { data } = await this.publisher.purchases.products.get({ packageName: this.packageName, productId, token: purchaseToken });
+    return {
+      // 0 purchased, 1 canceled, 2 pending.
+      state: data.purchaseState === 0 ? 'purchased' : data.purchaseState === 2 ? 'pending' : 'canceled',
+      consumed: data.consumptionState === 1,
+      orderId: data.orderId ?? null,
+      quantity: data.quantity ?? 1,
+    };
+  }
+
+  async consumeProduct(productId: string, purchaseToken: string) {
+    await this.publisher.purchases.products.consume({ packageName: this.packageName, productId, token: purchaseToken });
   }
 
   async acknowledge(productId: string, purchaseToken: string) {

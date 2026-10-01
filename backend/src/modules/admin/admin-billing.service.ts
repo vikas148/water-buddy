@@ -28,7 +28,7 @@ export class AdminBillingService {
   ) {}
 
   async summary() {
-    const [plans, flow, promos] = await Promise.all([
+    const [plans, flow, promos, packs] = await Promise.all([
       this.db.query(
         `SELECT COALESCE(base_plan, product_id) AS plan, count(*)::int AS subscribers,
                 count(*) FILTER (WHERE in_trial)::int AS in_trial,
@@ -53,11 +53,17 @@ export class AdminBillingService {
         [ENTITLED_STATES],
       ),
       this.db.query("SELECT count(DISTINCT user_id)::int AS n FROM promo_entitlements WHERE revoked_at IS NULL AND expires_at > now()"),
+      this.db.query(
+        `SELECT product_id, count(*)::int AS sold, COALESCE(sum(price_micros), 0)::bigint AS revenue_micros, max(currency) AS currency,
+                count(*) FILTER (WHERE refunded_at IS NOT NULL)::int AS refunded
+         FROM product_purchases WHERE created_at > now() - interval '30 days' GROUP BY 1 ORDER BY 1`,
+      ),
     ]);
     return {
       plans: plans.rows.map((p) => ({ ...p, mrrMicros: Number(p.mrr_micros) })),
       ...flow.rows[0],
       promoPremium: promos.rows[0].n,
+      packs30d: packs.rows.map((p) => ({ productId: p.product_id, sold: p.sold, refunded: p.refunded, revenueMicros: Number(p.revenue_micros), currency: p.currency })),
     };
   }
 
@@ -73,7 +79,7 @@ export class AdminBillingService {
 
   /** Premium status and payment history on a user's admin page. */
   async userBilling(userId: string) {
-    const [entitlement, subs, events, promos] = await Promise.all([
+    const [entitlement, subs, events, promos, packs] = await Promise.all([
       this.billing.entitlement(userId),
       this.db.query(
         'SELECT product_id, base_plan, state, expires_at, auto_renew, in_trial, latest_order_id, created_at FROM subscriptions WHERE user_id = $1 ORDER BY created_at DESC',
@@ -85,8 +91,18 @@ export class AdminBillingService {
          FROM promo_entitlements p LEFT JOIN admin_users a ON a.id = p.granted_by WHERE p.user_id = $1 ORDER BY p.created_at DESC`,
         [userId],
       ),
+      this.db.query(
+        'SELECT product_id, order_id, droplets, price_micros, currency, refunded_at, created_at FROM product_purchases WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50',
+        [userId],
+      ),
     ]);
-    return { entitlement, subscriptions: subs.rows, events: events.rows.map((e) => ({ ...e, id: String(e.id) })), promos: promos.rows.map((p) => ({ ...p, id: String(p.id) })) };
+    return {
+      entitlement,
+      subscriptions: subs.rows,
+      events: events.rows.map((e) => ({ ...e, id: String(e.id) })),
+      promos: promos.rows.map((p) => ({ ...p, id: String(p.id) })),
+      packs: packs.rows.map((p) => ({ ...p, price_micros: p.price_micros == null ? null : Number(p.price_micros) })),
+    };
   }
 
   /** Temporary Premium (support compensation, creators) as a promo, never a fake purchase. */

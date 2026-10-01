@@ -152,6 +152,21 @@ Each push to `main` then uploads a new build to internal testing with a higher v
 8. Experiments (admin panel → Experiments): `paywall_plan` picks which plan starts selected, `trial_length`
    which trial offer is shown. Both start off; turn them on once the subscription exists.
 
+### 9. Droplet packs (one-time purchases)
+
+The Shop (home screen's Premium button, More → Shop, Collection → Get more) sells Droplets. It shows them
+only while the `collection` feature is on.
+
+1. Play Console → Monetize → Products → In-app products → Create product, three times, as **consumable**
+   one-time products with these IDs: `droplets_500`, `droplets_1200`, `droplets_3000`. Names like
+   "500 Droplets". Set prices per country (for example Rs 49, Rs 99 and Rs 199; the Shop works out the
+   "Save N%" tags from Play's prices).
+2. Nothing else to set up: the same service account, notifications and license testers as Premium are used.
+   A refund in Play Console takes the pack's Droplets back (the balance can go below zero).
+3. To change which packs exist or how many Droplets they give, set `DROPLET_PACKS` on the API
+   (`droplets_500:500,droplets_1200:1200,droplets_3000:3000` by default) and the matching list in
+   `android/feature/billing/.../Plans.kt` (`PACK_DROPLETS`). Sales show on the admin panel's Payments page.
+
 ## Testing a release build locally
 
 `./gradlew assembleQa` builds the release app (shrunk by R8) that talks to the backend on your PC

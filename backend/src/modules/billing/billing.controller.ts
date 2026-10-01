@@ -46,6 +46,14 @@ export class BillingController {
     return this.billing.verify(user.id, body.productId, body.purchaseToken, { micros: body.priceMicros, currency: body.currency });
   }
 
+  /** After buying a Droplet pack (and when the app finds an unfinished one): adds the Droplets once. */
+  @UseGuards(FirebaseAuthGuard)
+  @Post('verify-product')
+  @HttpCode(200)
+  verifyProduct(@CurrentUser() user: AuthUser, @Body() body: VerifyDto) {
+    return this.billing.verifyProduct(user.id, body.productId, body.purchaseToken, { micros: body.priceMicros, currency: body.currency });
+  }
+
   @UseGuards(FirebaseAuthGuard)
   @Get('entitlement')
   entitlement(@CurrentUser() user: AuthUser) {
