@@ -4,7 +4,7 @@ import { PG_POOL } from '../../infra/database/database.module';
 import { BillingService } from '../billing/billing.service';
 import { DROPLETS, ProgressService } from '../logs/progress.service';
 
-/** Everyone starts with Olli, for free. */
+/** Everyone has Olli, for free; sign-up can also pick one other first buddy (pets.starter). */
 export const STARTER_PET = 'olli';
 
 /**
@@ -23,7 +23,7 @@ export class PetsService {
     const [pets, owned, user, balance, streaks] = await Promise.all([
       this.db.query('SELECT * FROM pets WHERE active ORDER BY sort, id'),
       this.db.query('SELECT p.slug, up.is_active FROM user_pets up JOIN pets p ON p.id = up.pet_id WHERE up.user_id = $1', [userId]),
-      this.db.query('SELECT active_pet FROM users WHERE id = $1', [userId]),
+      this.db.query('SELECT active_pet, starter_pet FROM users WHERE id = $1', [userId]),
       this.progress.balance(userId),
       this.progress.streaks(userId),
     ]);
@@ -34,6 +34,8 @@ export class PetsService {
       rules: DROPLETS,
       streak: streaks,
       active: user.rows[0]?.active_pet ?? STARTER_PET,
+      /** The first buddy picked at sign-up; null while it can still be picked. */
+      starterPet: user.rows[0]?.starter_pet ?? null,
       /** Decorations switched on in the pond. */
       decor: pets.rows.filter((p) => p.kind === 'decor' && placed.has(p.slug)).map((p) => p.slug),
       pets: pets.rows.map((p) => ({
@@ -46,6 +48,7 @@ export class PetsService {
         price: p.price_droplets,
         premiumOnly: p.premium_only,
         evolvesAtStreak: p.evolves_at_streak,
+        starter: p.starter,
         owned: mine.has(p.slug),
         placed: placed.has(p.slug),
       })),
@@ -74,6 +77,35 @@ export class PetsService {
       await client.query('INSERT INTO wallet_txns (user_id, delta, reason, ref) VALUES ($1, $2, $3, $4)', [userId, -pet.price_droplets, 'adopt', slug]);
       // A new decoration goes straight into the pond.
       await client.query('INSERT INTO user_pets (user_id, pet_id, is_active) VALUES ($1, $2, $3)', [userId, pet.id, pet.kind === 'decor']);
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+    return this.list(userId);
+  }
+
+  /**
+   * Sign-up's "pick your buddy": one of the starter buddies, free, once per account. Picking the same
+   * one again is fine (the app retries after a lost connection).
+   */
+  async pickStarter(userId: string, slug: string) {
+    const client = await this.db.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows: pets } = await client.query("SELECT id, name, starter FROM pets WHERE slug = $1 AND active AND kind = 'buddy'", [slug]);
+      const pet = pets[0];
+      if (!pet) throw new NotFoundException('No such buddy');
+      if (!pet.starter) throw new BadRequestException(`${pet.name} isn't one of the first buddies; adopt it with Droplets`);
+      const { rows: users } = await client.query('SELECT starter_pet FROM users WHERE id = $1 FOR UPDATE', [userId]);
+      const picked = users[0]?.starter_pet;
+      if (picked && picked !== slug) throw new ConflictException('You already picked your first buddy');
+      if (slug !== STARTER_PET) {
+        await client.query('INSERT INTO user_pets (user_id, pet_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [userId, pet.id]);
+      }
+      await client.query('UPDATE users SET starter_pet = $2, active_pet = $2 WHERE id = $1', [userId, slug]);
       await client.query('COMMIT');
     } catch (e) {
       await client.query('ROLLBACK');

@@ -22,6 +22,21 @@ interface UserDetail {
   appVersion: number | null;
   goalMl: number | null;
   overlayMode: string;
+  /** Masked until revealed; null for guests. */
+  email: string | null;
+  account: 'google' | 'guest';
+  survey: {
+    sex: string | null;
+    age: number | null;
+    heightCm: number | null;
+    weightKg: number | null;
+    activity: string | null;
+    exerciseMinWeek: number | null;
+    climate: string | null;
+    wakeTime: string | null;
+    sleepTime: string | null;
+    starterPet: string | null;
+  };
   /** Detailed logging is on until then (every request is logged). */
   debugUntil: string | null;
   activePet: string;
@@ -404,6 +419,10 @@ function UserLogs({ userId, refreshKey }: { userId: string; refreshKey: string |
   );
 }
 
+const SEX: Record<string, string> = { FEMALE: 'Female', MALE: 'Male', OTHER: 'Other' };
+const ACTIVITY: Record<string, string> = { LOW: 'Mostly sitting', MODERATE: 'On their feet', HIGH: 'Physical work' };
+const CLIMATE: Record<string, string> = { COOL: 'Cool', TEMPERATE: 'Mild', HOT: 'Hot', VERY_HOT: 'Very hot' };
+
 const tone = (s: string) => (s === 'active' ? 'green' : s === 'suspended' ? 'amber' : 'red') as 'green' | 'amber' | 'red';
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -421,7 +440,7 @@ export default function UserDetailPage() {
   const { state } = useAuth();
   const role = state.status === 'signed-in' ? state.admin.role : null;
   const { data: u, error, setData } = useLoad(() => adminFetch<UserDetail>(`/users/${id}`), [id]);
-  const [revealed, setRevealed] = useState<{ name: string | null; city: string | null; firebaseUid: string } | null>(null);
+  const [revealed, setRevealed] = useState<{ name: string | null; city: string | null; email: string | null; firebaseUid: string } | null>(null);
   const [note, setNote] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
   const { ask, dialog } = useReasonPrompt();
@@ -488,6 +507,7 @@ export default function UserDetailPage() {
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
               <h2 className="mb-2 font-medium">Profile</h2>
+              <Row label="Account">{u.account === 'google' ? `Google: ${revealed?.email ?? u.email}` : 'Guest (no account)'}</Row>
               <Row label="City">{revealed?.city ?? u.city ?? '—'}</Row>
               {revealed && <Row label="Firebase UID"><span className="font-mono text-xs">{revealed.firebaseUid}</span></Row>}
               <Row label="Country">{countryLabel(u.country)}</Row>
@@ -496,6 +516,15 @@ export default function UserDetailPage() {
               <Row label="Last opened the app">{formatDate(u.lastSeenAt)}</Row>
               <Row label="App version">{u.appVersion ?? '—'}</Row>
               <Row label="Peeking pet">{u.overlayMode}</Row>
+              <h3 className="mt-4 mb-1 text-sm text-slate-600">Sign-up answers</h3>
+              <Row label="Sex, age">{[SEX[u.survey.sex ?? ''] ?? null, u.survey.age != null ? `${u.survey.age} years` : null].filter(Boolean).join(', ') || '—'}</Row>
+              <Row label="Height, weight">{[u.survey.heightCm ? `${Math.round(u.survey.heightCm)} cm` : null, u.survey.weightKg ? `${u.survey.weightKg} kg` : null].filter(Boolean).join(', ') || '—'}</Row>
+              <Row label="Usual day">{ACTIVITY[u.survey.activity ?? ''] ?? '—'}</Row>
+              <Row label="Exercise">{u.survey.exerciseMinWeek ? `${u.survey.exerciseMinWeek} min a week` : 'None'}</Row>
+              <Row label="Climate">{CLIMATE[u.survey.climate ?? ''] ?? '—'}</Row>
+              <Row label="Awake">{u.survey.wakeTime && u.survey.sleepTime ? `${u.survey.wakeTime} to ${u.survey.sleepTime}` : '—'}</Row>
+              <Row label="Daily goal">{u.goalMl ? `${(u.goalMl / 1000).toFixed(2).replace(/0$/, '')} L` : '—'}</Row>
+              <Row label="First buddy">{u.survey.starterPet ?? '—'}</Row>
               <Row label="Devices">{u.devices.length ? u.devices.map((d) => `${d.appVersion ?? '?'} on ${d.osVersion ?? '?'}`).join(', ') : '—'}</Row>
               {!revealed && (
                 <Button className="mt-3" onClick={reveal}>

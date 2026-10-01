@@ -18,6 +18,52 @@ jobs:
         run: echo "$GOOGLE_SERVICES_JSON" > app/google-services.json
       - run: ./gradlew test assembleDebug
 
+  # A signed APK for people outside Play (send the file; they allow installs from that app). Needs the
+  # upload key secrets and the API_URL variable; download it from the run's Artifacts.
+  apk:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: android } }
+    env:
+      UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+      API_URL: ${{ vars.API_URL }}
+    steps:
+      - name: Check signing settings
+        id: ready
+        working-directory: .  # runs before checkout, when the project folder doesn't exist yet
+        run: |
+          if [ -n "$UPLOAD_KEYSTORE_BASE64" ] && [ -n "$API_URL" ]; then echo "go=true" >> "$GITHUB_OUTPUT"
+          else echo "Shareable APK skipped: set UPLOAD_KEYSTORE_BASE64 and the API_URL variable (infra/README.md)."; fi
+      - if: steps.ready.outputs.go == 'true'
+        uses: actions/checkout@v4
+      - if: steps.ready.outputs.go == 'true'
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - if: steps.ready.outputs.go == 'true'
+        uses: gradle/actions/setup-gradle@v4
+      - name: Build the signed APK
+        if: steps.ready.outputs.go == 'true'
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          WB_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          WB_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          WB_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          echo "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          export WB_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks"
+          export WB_API_URL="$API_URL/"
+          export WB_VERSION_CODE=$(( ${{ vars.VERSION_CODE_OFFSET || 100 }} + GITHUB_RUN_NUMBER ))
+          export WB_VERSION_NAME="1.0.$GITHUB_RUN_NUMBER"
+          ./gradlew assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/WaterBuddy-1.0.$GITHUB_RUN_NUMBER.apk"
+      - if: steps.ready.outputs.go == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: WaterBuddy-apk
+          path: ${{ runner.temp }}/WaterBuddy-*.apk
+
   # A signed App Bundle to Play's internal testing track, once the upload key and the Play
   # service account are set up (see infra/README.md). Every run gets a higher version code.
   release:
@@ -54,7 +100,7 @@ jobs:
           echo "$GOOGLE_SERVICES_JSON" > app/google-services.json
           echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
           export WB_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks"
-          export WB_API_URL="$API_URL"
+          export WB_API_URL="$API_URL/"
           export WB_VERSION_CODE=$(( ${{ vars.VERSION_CODE_OFFSET || 100 }} + GITHUB_RUN_NUMBER ))
           ./gradlew bundleRelease
       - if: steps.ready.outputs.go == 'true'

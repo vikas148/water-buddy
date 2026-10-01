@@ -54,7 +54,7 @@ export class AdminUsersController {
     private readonly serverLogs: AdminLogsService,
   ) {}
 
-  /** q, status, countries (IN,US), premium (premium|free), active, away, joined (days), minVersion, push (yes|no), sort (newest|oldest|seen), offset. */
+  /** q, status, countries (IN,US), premium (premium|free), active, away, joined (days), minVersion, push (yes|no), account (google|guest), sort (newest|oldest|seen), offset. */
   @Get()
   search(@Query() query: UserSearch) {
     return this.users.search(query);

@@ -17,10 +17,19 @@ export interface Profile {
   weightKg: number | null;
   activity: string | null;
   overlayMode: string;
+  sex: string | null;
+  birthYear: number | null;
+  heightCm: number | null;
+  exerciseMinWeek: number | null;
+  climate: string | null;
+  /** From the Google account; null for guests. Read-only. */
+  email: string | null;
+  /** The buddy picked during sign-up (POST /v1/pets/:slug/starter); null until then. Read-only. */
+  starterPet: string | null;
   createdAt: string;
 }
 
-export type ProfilePatch = Partial<Omit<Profile, 'id' | 'createdAt'>>;
+export type ProfilePatch = Partial<Omit<Profile, 'id' | 'createdAt' | 'email' | 'starterPet'>>;
 
 const COLUMNS: Record<keyof ProfilePatch, string> = {
   name: 'name',
@@ -31,6 +40,11 @@ const COLUMNS: Record<keyof ProfilePatch, string> = {
   weightKg: 'weight_kg',
   activity: 'activity',
   overlayMode: 'overlay_mode',
+  sex: 'sex',
+  birthYear: 'birth_year',
+  heightCm: 'height_cm',
+  exerciseMinWeek: 'exercise_min_week',
+  climate: 'climate',
 };
 
 /**
@@ -68,7 +82,7 @@ export class UsersService {
   async getMe(userId: string): Promise<Profile> {
     const { rows } = await this.db.query(
       `SELECT id, name, tz, goal_ml, to_char(wake_time, 'HH24:MI') AS wake_time, to_char(sleep_time, 'HH24:MI') AS sleep_time,
-              weight_kg, activity, overlay_mode, created_at
+              weight_kg, activity, overlay_mode, sex, birth_year, height_cm, exercise_min_week, climate, email, starter_pet, created_at
        FROM users WHERE id = $1`,
       [userId],
     );
@@ -84,6 +98,13 @@ export class UsersService {
       weightKg: r.weight_kg === null ? null : Number(r.weight_kg),
       activity: r.activity,
       overlayMode: r.overlay_mode,
+      sex: r.sex,
+      birthYear: r.birth_year,
+      heightCm: r.height_cm === null ? null : Number(r.height_cm),
+      exerciseMinWeek: r.exercise_min_week,
+      climate: r.climate,
+      email: r.email,
+      starterPet: r.starter_pet,
       createdAt: r.created_at,
     };
   }
@@ -99,6 +120,10 @@ export class UsersService {
         const { tz: _dropped, ...rest } = patch;
         patch = rest;
       }
+    }
+    if (patch.birthYear != null) {
+      const age = new Date().getUTCFullYear() - patch.birthYear;
+      if (age < 5 || age > 120) throw new BadRequestException('Year of birth: someone aged 5 to 120');
     }
     if (typeof patch.name === 'string') {
       const problem = checkName(patch.name);

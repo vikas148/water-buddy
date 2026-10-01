@@ -27,6 +27,8 @@ export interface UserSearch {
   minVersion?: string;
   /** yes: has a phone that gets pushes; no: hasn't. */
   push?: string;
+  /** google: signed up with Google; guest: didn't. */
+  account?: string;
   sort?: string;
   offset?: string;
   limit?: string;
@@ -68,6 +70,13 @@ export function mask(value: string | null): string | null {
   return value[0] + '*'.repeat(Math.min(Math.max(value.length - 1, 3), 8));
 }
 
+/** "vikas@gmail.com" -> "v****@gmail.com": the provider stays visible, the person doesn't. */
+export function maskEmail(value: string | null): string | null {
+  if (!value) return value;
+  const at = value.lastIndexOf('@');
+  return at > 0 ? `${mask(value.slice(0, at))}${value.slice(at)}` : mask(value);
+}
+
 /** Support tools: find a user, see what happened, act with a reason. Everything is audited. */
 @Injectable()
 export class AdminUsersService {
@@ -98,7 +107,7 @@ export class AdminUsersService {
     if (term) {
       const order = /^GPA\./i.test(term) ? term.toUpperCase() : null;
       const t = p(term);
-      where.push(`(u.firebase_uid = ${t} OR u.name ILIKE '%' || ${t} || '%'
+      where.push(`(u.firebase_uid = ${t} OR u.name ILIKE '%' || ${t} || '%' OR lower(u.email) = lower(${t})
         ${UUID.test(term) ? `OR u.id = ${p(term)}::uuid` : ''}
         ${order ? `OR u.id IN (SELECT user_id FROM payments WHERE upper(order_id) LIKE ${p(order)} || '%'
              UNION SELECT user_id FROM subscriptions WHERE upper(latest_order_id) LIKE $${params.length} || '%'
@@ -106,6 +115,8 @@ export class AdminUsersService {
     }
     if (f.status) where.push(`u.status = ${p(f.status)}`);
     where.push(...audienceConditions(filterAudience(f), params));
+    if (f.account === 'google') where.push('u.email IS NOT NULL');
+    if (f.account === 'guest') where.push('u.email IS NULL');
     if (f.push === 'yes') where.push('EXISTS (SELECT 1 FROM devices d WHERE d.user_id = u.id)');
     if (f.push === 'no') where.push('NOT EXISTS (SELECT 1 FROM devices d WHERE d.user_id = u.id)');
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
@@ -116,7 +127,7 @@ export class AdminUsersService {
     const [count, page] = await Promise.all([
       this.db.query(`SELECT count(*)::int AS n FROM users u ${clause}`, params.slice(0, params.length - 1)),
       this.db.query(
-        `SELECT u.id, u.name, u.country, u.status, u.created_at, u.last_seen_at, u.app_version,
+        `SELECT u.id, u.name, u.email, u.country, u.status, u.created_at, u.last_seen_at, u.app_version, u.goal_ml,
                 (SELECT count(*) FROM drink_logs d WHERE d.user_id = u.id AND d.deleted_at IS NULL)::int AS logs,
                 (SELECT COALESCE(sum(t.total_ml), 0) FROM daily_totals t WHERE t.user_id = u.id AND t.day >= current_date - 6)::int AS water_7d,
                 (SELECT count(*) FROM devices d WHERE d.user_id = u.id)::int AS phones,
@@ -133,8 +144,11 @@ export class AdminUsersService {
       users: page.rows.map((r) => ({
         id: r.id,
         name: mask(r.name),
+        email: maskEmail(r.email),
+        account: r.email ? 'google' : 'guest',
         country: r.country,
         status: r.status,
+        goalMl: r.goal_ml,
         createdAt: r.created_at,
         lastSeenAt: r.last_seen_at,
         appVersion: r.app_version,
@@ -265,6 +279,20 @@ export class AdminUsersService {
       appVersion: u.app_version,
       goalMl: u.goal_ml,
       overlayMode: u.overlay_mode,
+      email: maskEmail(u.email),
+      account: u.email ? 'google' : 'guest',
+      survey: {
+        sex: u.sex,
+        age: u.birth_year ? new Date().getUTCFullYear() - u.birth_year : null,
+        heightCm: u.height_cm === null ? null : Number(u.height_cm),
+        weightKg: u.weight_kg === null ? null : Number(u.weight_kg),
+        activity: u.activity,
+        exerciseMinWeek: u.exercise_min_week,
+        climate: u.climate,
+        wakeTime: u.wake_time ? String(u.wake_time).slice(0, 5) : null,
+        sleepTime: u.sleep_time ? String(u.sleep_time).slice(0, 5) : null,
+        starterPet: u.starter_pet,
+      },
       debugUntil: u.debug_until && new Date(u.debug_until) > new Date() ? u.debug_until : null,
       activePet: u.active_pet,
       pets: ['olli', ...(s.pets ?? [])],
@@ -295,7 +323,7 @@ export class AdminUsersService {
   async reveal(id: string, reason: string, admin: AdminUser) {
     const u = await this.row(id);
     await this.audit.record({ adminId: admin.id, action: 'user.reveal', target: `user:${id}`, reason });
-    return { name: u.name, city: u.city, firebaseUid: u.firebase_uid };
+    return { name: u.name, city: u.city, email: u.email, firebaseUid: u.firebase_uid };
   }
 
   async act(id: string, action: UserAction, reason: string, admin: AdminUser, amount?: number) {

@@ -48,6 +48,39 @@ export class UpdateMeDto {
   @IsOptional()
   @IsIn(['ALWAYS_PEEK', 'REMINDER_ONLY', 'OFF'])
   overlayMode?: string;
+
+  // Onboarding survey: what the daily goal is worked out from. Null clears.
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsIn(['FEMALE', 'MALE', 'OTHER'])
+  sex?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsInt()
+  @Min(1900)
+  @Max(2100)
+  birthYear?: number | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsNumber()
+  @Min(80)
+  @Max(250)
+  heightCm?: number | null;
+
+  /** Minutes of exercise in a usual week. */
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsInt()
+  @Min(0)
+  @Max(3000)
+  exerciseMinWeek?: number | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsIn(['COOL', 'TEMPERATE', 'HOT', 'VERY_HOT'])
+  climate?: string | null;
 }
 
 @UseGuards(FirebaseAuthGuard)

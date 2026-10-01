@@ -16,7 +16,6 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { PG_POOL } from '../src/infra/database/database.module';
 import { TokenVerifier } from '../src/infra/firebase/token-verifier';
-import { REDIS } from '../src/infra/redis/redis.module';
 
 /** "token-<name>" signs in as <name>@example.com (verified); "unverified-<name>" has an unverified email. */
 class FakeVerifier extends TokenVerifier {
@@ -48,8 +47,6 @@ describe('artwork managed from the admin panel (e2e)', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(TokenVerifier)
       .useValue(new FakeVerifier())
-      .overrideProvider(REDIS)
-      .useValue({ quit: async () => undefined })
       .compile();
     app = configureApp(moduleRef.createNestApplication());
     await app.init();

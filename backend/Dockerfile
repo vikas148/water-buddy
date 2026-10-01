@@ -1,4 +1,4 @@
-# Same image runs the API (default) or workers (override CMD with `node dist/worker.js`).
+# The API image (Cloud Run). Migrations run from the same image: `node scripts/migrate.mjs`.
 FROM node:20-slim AS build
 WORKDIR /app
 COPY package*.json ./

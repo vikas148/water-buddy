@@ -23,7 +23,9 @@ Differs from the guide: the mood engine lives in `core:mood` instead of `feature
 ## Backend modules (`backend/src/modules`)
 
 `auth`, `users` (/v1/me), `logs`, `stats`, `app-config`, `pets`, `friends`, `billing`, `devices`, `notifications`, `admin` (/admin/*).
-Workers (`backend/src/workers`): `push`, `billing`, `streaks`, `maintenance`.
+Scheduled jobs are plain HTTP endpoints that Cloud Scheduler calls with `X-Cron-Token`: `POST /v1/billing/reconcile`
+(nightly), `/v1/campaigns/run` (every 5 minutes) and `/v1/maintenance/run` (daily: a `drink_logs` partition per month,
+made ahead and filled from the default partition; forgetting stale phones and old rows). No queue or Redis.
 
 ## Admin panel (`admin/src/app`)
 

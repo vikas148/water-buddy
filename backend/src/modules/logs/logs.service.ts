@@ -23,6 +23,22 @@ export class LogsService {
   ) {}
 
   /**
+   * The user's drinks, newest first, for a new phone signing in to this account. Page with
+   * [before] (the loggedAt of the last one you got).
+   */
+  async list(userId: string, before: string | undefined, limit: number) {
+    const at = before && !Number.isNaN(Date.parse(before)) ? new Date(before) : null;
+    const { rows } = await this.db.query(
+      `SELECT id, amount_ml, logged_at, source FROM drink_logs
+       WHERE user_id = $1 AND deleted_at IS NULL AND ($2::timestamptz IS NULL OR logged_at < $2)
+       ORDER BY logged_at DESC LIMIT $3`,
+      [userId, at, limit],
+    );
+    const logs = rows.map((r) => ({ id: r.id, amountMl: r.amount_ml, loggedAt: new Date(r.logged_at).toISOString(), source: r.source }));
+    return { logs, nextBefore: rows.length === limit ? logs[logs.length - 1].loggedAt : null };
+  }
+
+  /**
    * Idempotent upsert keyed by the client UUID, so retries and duplicate syncs are harmless.
    * One statement per batch keeps a sync to a single round trip.
    */

@@ -46,6 +46,9 @@ export class S3Storage extends ObjectStorage {
     region: process.env.S3_REGION ?? 'auto',
     endpoint: process.env.S3_ENDPOINT || undefined,
     forcePathStyle: !!process.env.S3_ENDPOINT,
+    // Only send checksums S3 itself needs: Google Cloud Storage and R2 reject the newer default ones.
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
     credentials: process.env.S3_ACCESS_KEY_ID
       ? { accessKeyId: requireEnv('S3_ACCESS_KEY_ID'), secretAccessKey: requireEnv('S3_SECRET_ACCESS_KEY') }
       : undefined,

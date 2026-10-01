@@ -40,7 +40,10 @@ Payment details are handled by Google Play; we only receive what was bought (ord
 | Data type | Collected | Purpose | Optional? |
 |-----------|-----------|---------|-----------|
 | Health and fitness → Fitness info (water logged) | Yes | App functionality | No (it's the app) |
-| Personal info → Other (weight, activity level, for the goal) | Yes, only if entered | App functionality | Yes |
+| Personal info → Email address (signing up with Google) | Yes, only for Google accounts | App functionality, Account management | Yes |
+| Personal info → Other (year of birth, sex, for the goal) | Yes, only if entered | App functionality | Yes |
+| Health and fitness → Health info (height, weight, for the goal) | Yes, only if entered | App functionality | Yes |
+| Health and fitness → Fitness info (activity, exercise minutes, for the goal) | Yes, only if entered | App functionality | Yes |
 | App activity → App interactions | Yes | Analytics | No |
 | App info and performance → Crash logs, Diagnostics | Yes | Analytics | No |
 | Device or other IDs (Firebase installation / anonymous user ID) | Yes | App functionality, Analytics | No |

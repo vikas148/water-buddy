@@ -26,6 +26,13 @@ export class PetsController {
     return this.service.adopt(user.id, slug);
   }
 
+  /** Sign-up's free first buddy. */
+  @Post(':slug/starter')
+  @HttpCode(200)
+  starter(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    return this.service.pickStarter(user.id, slug);
+  }
+
   @Post(':slug/activate')
   @HttpCode(200)
   activate(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {

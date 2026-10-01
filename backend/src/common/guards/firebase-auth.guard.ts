@@ -33,13 +33,19 @@ export class FirebaseAuthGuard implements CanActivate {
     if (!header?.startsWith('Bearer ')) throw new UnauthorizedException();
 
     let uid: string;
+    let email: string | null = null;
     try {
-      uid = (await this.verifier.verify(header.slice('Bearer '.length))).uid;
+      const token = await this.verifier.verify(header.slice('Bearer '.length));
+      uid = token.uid;
+      // Guests have no email; a Google account's is only trusted once Google verified it.
+      if (token.email && token.emailVerified) email = token.email.toLowerCase();
     } catch {
       throw new UnauthorizedException();
     }
 
     const user = (await this.findUser(uid)) ?? (await this.createUser(uid));
+    // Signing up with Google (or linking a guest account to it) brings the email.
+    if (email && user.email !== email) await this.db.query('UPDATE users SET email = $2 WHERE id = $1', [user.id, email]);
     // For the server logs (admin panel), also when the request is refused below.
     req.logUserId = user.id;
     req.debugUntil = user.debug_until ?? null;
@@ -50,14 +56,14 @@ export class FirebaseAuthGuard implements CanActivate {
   }
 
   private async findUser(uid: string) {
-    const { rows } = await this.db.query<UserRow>('SELECT id, status, debug_until FROM users WHERE firebase_uid = $1', [uid]);
+    const { rows } = await this.db.query<UserRow>('SELECT id, status, debug_until, email FROM users WHERE firebase_uid = $1', [uid]);
     return rows[0];
   }
 
   /** Only runs for a uid's first request; a concurrent first request may win the insert. */
   private async createUser(uid: string): Promise<UserRow> {
     const { rows } = await this.db.query<UserRow>(
-      'INSERT INTO users (firebase_uid) VALUES ($1) ON CONFLICT (firebase_uid) DO NOTHING RETURNING id, status',
+      'INSERT INTO users (firebase_uid) VALUES ($1) ON CONFLICT (firebase_uid) DO NOTHING RETURNING id, status, debug_until, email',
       [uid],
     );
     return rows[0] ?? (await this.findUser(uid))!;
@@ -68,4 +74,5 @@ interface UserRow {
   id: string;
   status: string;
   debug_until?: Date | null;
+  email?: string | null;
 }

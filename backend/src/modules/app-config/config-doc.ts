@@ -11,9 +11,19 @@ export interface AppConfigDoc {
     defaultMl: number;
     activityMl: Record<'LOW' | 'MODERATE' | 'HIGH', number>;
     climateMl: Record<'COOL' | 'TEMPERATE' | 'HOT' | 'VERY_HOT', number>;
+    /** Sweat replaced per minute of exercise (a week's minutes are spread over the days). */
+    exerciseMlPerMin: number;
+    pregnancyMl: number;
+    breastfeedingMl: number;
+    /** The goal never goes below or above these. */
+    minMl: number;
+    maxMl: number;
   };
   reminders: { snoozeMinutes: number };
 }
+
+/** Goal fields added later; a config published before them gets these values. */
+export const GOAL_EXTRAS = { exerciseMlPerMin: 10, pregnancyMl: 300, breastfeedingMl: 700, minMl: 1200, maxMl: 5000 };
 
 /** Used until an admin publishes a config; the same values the app has built in. */
 export const DEFAULT_CONFIG: AppConfigDoc = {
@@ -24,6 +34,7 @@ export const DEFAULT_CONFIG: AppConfigDoc = {
     defaultMl: 2000,
     activityMl: { LOW: 0, MODERATE: 350, HIGH: 700 },
     climateMl: { COOL: 0, TEMPERATE: 0, HOT: 500, VERY_HOT: 750 },
+    ...GOAL_EXTRAS,
   },
   reminders: { snoozeMinutes: 10 },
 };
@@ -59,7 +70,11 @@ export function validateConfigDoc(input: unknown): AppConfigDoc {
   if (typeof m.message !== 'string' || m.message.length > 200) throw new Error('maintenance.message must be text up to 200 characters');
   if (m.enabled && !m.message.trim()) throw new Error('Write a maintenance message to show while maintenance is on');
   const g = obj(d.goal, 'goal');
-  onlyKeys(g, ['mlPerKg', 'defaultMl', 'activityMl', 'climateMl'], 'goal');
+  onlyKeys(g, ['mlPerKg', 'defaultMl', 'activityMl', 'climateMl', ...Object.keys(GOAL_EXTRAS)], 'goal');
+  const extra = (key: keyof typeof GOAL_EXTRAS, min: number, max: number) => (g[key] === undefined ? GOAL_EXTRAS[key] : int(g[key], `goal.${key}`, min, max));
+  const minMl = extra('minMl', 800, 3000);
+  const maxMl = extra('maxMl', 3000, 8000);
+  if (minMl >= maxMl) throw new Error('goal.minMl must be below goal.maxMl');
   const r = obj(d.reminders, 'reminders');
   onlyKeys(r, ['snoozeMinutes'], 'reminders');
   return {
@@ -70,6 +85,11 @@ export function validateConfigDoc(input: unknown): AppConfigDoc {
       defaultMl: int(g.defaultMl, 'goal.defaultMl', 1000, 5000),
       activityMl: intMap(g.activityMl, ['LOW', 'MODERATE', 'HIGH'], 'goal.activityMl', 0, 1500),
       climateMl: intMap(g.climateMl, ['COOL', 'TEMPERATE', 'HOT', 'VERY_HOT'], 'goal.climateMl', 0, 1500),
+      exerciseMlPerMin: extra('exerciseMlPerMin', 0, 30),
+      pregnancyMl: extra('pregnancyMl', 0, 1000),
+      breastfeedingMl: extra('breastfeedingMl', 0, 1500),
+      minMl,
+      maxMl,
     },
     reminders: { snoozeMinutes: int(r.snoozeMinutes, 'reminders.snoozeMinutes', 5, 60) },
   };

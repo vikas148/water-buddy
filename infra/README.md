@@ -4,96 +4,69 @@ Region: `asia-south1` (Mumbai). Add a second region only when latency data calls
 
 | Service | Runs on | Deployed by |
 |---------|---------|-------------|
-| API | Cloud Run `water-buddy-api`, min 1 instance | `.github/workflows/backend.yml` on push to `main` |
+| API | Cloud Run `water-buddy-api` (sleeps when idle; set `API_MIN_INSTANCES=1` to keep one warm) | `.github/workflows/backend.yml` on push to `main` |
 | Admin panel | Cloud Run `water-buddy-admin` | `.github/workflows/admin.yml` on push to `main` |
-| Android app | Google Play, internal testing track | `.github/workflows/android.yml` on push to `main` |
+| Android app | A signed APK to share (GitHub Actions artifact), then Google Play | `.github/workflows/android.yml` on push to `main` |
 | PostgreSQL | Neon (free tier to start) | migrations run by the backend deploy |
-| Redis | Upstash (free tier) | |
-| Artwork files | Cloudflare R2 (or GCS) + optional CDN | uploaded from the admin panel |
+| Artwork files | Cloud Storage bucket `<project>-art`, through its S3-compatible API | uploaded from the admin panel |
+| Scheduled jobs | Cloud Scheduler: nightly payment check, campaigns every 5 minutes, daily maintenance | `infra/deploy-first-time.sh` |
 | Sign-in, push, crash reports, analytics | Firebase | |
 
 Each deploy job **skips itself** until its secrets exist, so CI stays green before setup.
 Secrets live in GitHub and Google Secret Manager, never in the repo.
 
-## One-time setup (needs your accounts)
+## One-time setup
 
-Do these in order. Anything in `code font` is a name the workflows expect, so type it exactly.
+### 1. Accounts (only you can do these)
 
-### 1. Database and Redis
+1. Turn on billing for the Firebase project's Google Cloud project: Firebase console → ⚙️ → Usage and billing →
+   **Blaze** plan. Cloud Run, Scheduler (3 jobs) and Secret Manager have free tiers that cover a small app.
+2. Create a free Postgres database at https://neon.tech (region Singapore, or Mumbai if offered) and copy its
+   connection string.
+3. Firebase console → Authentication → Sign-in method: **Google** and **Anonymous** both enabled.
 
-1. Create a Postgres database at https://console.neon.tech (region: Singapore or Mumbai if offered). Copy the connection string.
-2. Create a Redis database at https://console.upstash.com (region: Mumbai). Copy the `rediss://` URL.
+### 2. Deploy from your PC
 
-### 2. File storage for artwork
+With the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) (`gcloud auth login` as a project owner),
+Docker and the GitHub CLI (`gh auth login`):
 
-1. In https://dash.cloudflare.com → R2, create a bucket `water-buddy-art`.
-2. Create an R2 API token with "Object Read & Write" on that bucket. Note the Access Key ID, Secret, and the S3 endpoint (`https://<account-id>.r2.cloudflarestorage.com`).
-3. Optional: connect a custom domain to the bucket for a CDN (then use it as `ASSET_PUBLIC_BASE_URL`).
+```bash
+PROJECT=water-buddy-99490 DATABASE_URL='postgresql://...' bash infra/deploy-first-time.sh
+```
 
-### 3. Google Cloud
+It turns on the Google Cloud services, creates the service accounts, storage bucket and secrets, creates the
+tables, deploys the API and admin panel, allows the admin panel's address for Google sign-in, creates the three
+scheduled jobs, and sets the GitHub secrets and variables (`GCP_SA_KEY`, `DATABASE_URL`, `GCP_PROJECT_ID`,
+`API_URL`, `ADMIN_URL`, ...) so every push to `main` deploys from then on. It's safe to run again.
 
-Use the Google Cloud project that belongs to your Firebase project (`water-buddy-99490`), so sign-in tokens match.
+Then:
 
-1. Enable billing and these APIs: https://console.cloud.google.com/flows/enableapi?apiid=run.googleapis.com,artifactregistry.googleapis.com,secretmanager.googleapis.com
-2. In Cloud Shell (https://shell.cloud.google.com), run:
+1. Add yourself as the first admin: `cd backend && DATABASE_URL='...' node scripts/add-admin.mjs you@gmail.com owner`
+2. On the API service in Cloud Run, add the environment variable `SUPPORT_EMAIL` with the address users should
+   write to (shown on `/privacy` and `/delete-account`).
 
-   ```bash
-   PROJECT=water-buddy-99490
-   gcloud config set project $PROJECT
-   gcloud artifacts repositories create water-buddy --repository-format=docker --location=asia-south1
+### 3. Google sign-in in the app
 
-   # Who the API runs as (Firebase Auth admin to delete accounts and sign people out, FCM for nudges).
-   gcloud iam service-accounts create water-buddy-api
-   gcloud projects add-iam-policy-binding $PROJECT --member=serviceAccount:water-buddy-api@$PROJECT.iam.gserviceaccount.com --role=roles/firebaseauth.admin
-   gcloud projects add-iam-policy-binding $PROJECT --member=serviceAccount:water-buddy-api@$PROJECT.iam.gserviceaccount.com --role=roles/secretmanager.secretAccessor
-   # Sending nudges from friends and campaigns (push notifications).
-   gcloud projects add-iam-policy-binding $PROJECT --member=serviceAccount:water-buddy-api@$PROJECT.iam.gserviceaccount.com --role=roles/firebasecloudmessaging.admin
+Firebase needs the SHA-1 fingerprint of every key the app is signed with (debug, the upload key, and later Play
+App Signing's key from Play Console → Setup → App signing): Firebase console → Project settings → Your apps →
+Android → Add fingerprint. Then download `google-services.json` again into `android/app/` and update the
+`GOOGLE_SERVICES_JSON` secret (`gh secret set GOOGLE_SERVICES_JSON < android/app/google-services.json`), so it
+contains the Google sign-in client. Without it the app offers "Use without an account" only.
 
-   # Who GitHub deploys as.
-   gcloud iam service-accounts create github-deploy
-   for role in run.admin artifactregistry.writer iam.serviceAccountUser; do
-     gcloud projects add-iam-policy-binding $PROJECT --member=serviceAccount:github-deploy@$PROJECT.iam.gserviceaccount.com --role=roles/$role
-   done
-   gcloud iam service-accounts keys create github-deploy.json --iam-account=github-deploy@$PROJECT.iam.gserviceaccount.com
+### 4. A shareable app
 
-   # Secrets the API reads (paste each value when asked, then press Ctrl+D).
-   for s in database-url redis-url s3-access-key-id s3-secret-access-key; do gcloud secrets create $s --data-file=-; done
-   # Two random passwords for Play's notifications and the nightly check (any long random text).
-   for s in rtdn-token cron-token; do openssl rand -hex 24 | tr -d '\n' | gcloud secrets create $s --data-file=-; done
-   ```
-3. Download `github-deploy.json` from Cloud Shell (⋮ → Download), then delete it from Cloud Shell.
+The upload key lives outside the repo (`C:\Users\<you>\.water-buddy\upload.jks`, passwords in
+`upload-key.properties` next to it). **Back both up**; Play needs the same key for every update. For GitHub to
+build a signed APK on every push (Actions → the run → Artifacts → `WaterBuddy-apk`), set the secrets
+`UPLOAD_KEYSTORE_BASE64` (`base64 -w0 upload.jks`), `UPLOAD_KEYSTORE_PASSWORD`, `UPLOAD_KEY_ALIAS` (`upload`) and
+`UPLOAD_KEY_PASSWORD`. To build one on your PC:
 
-### 4. GitHub settings
+```bash
+cd android && WB_API_URL=<API_URL>/ WB_KEYSTORE_FILE=... WB_KEYSTORE_PASSWORD=... WB_KEY_ALIAS=upload WB_KEY_PASSWORD=... ./gradlew assembleRelease
+```
 
-Repository → Settings → Secrets and variables → Actions.
-
-**Secrets**
-
-| Name | Value |
-|------|-------|
-| `GCP_SA_KEY` | the whole `github-deploy.json` file |
-| `DATABASE_URL` | the Neon connection string (for running migrations) |
-| `GOOGLE_SERVICES_JSON` | already set |
-
-**Variables**
-
-| Name | Value |
-|------|-------|
-| `GCP_PROJECT_ID` | `water-buddy-99490` |
-| `FIREBASE_PROJECT_ID` | `water-buddy-99490` |
-| `FIREBASE_WEB_API_KEY` | Firebase console → Project settings → Web API key |
-| `S3_BUCKET` / `S3_ENDPOINT` | `water-buddy-art` / the R2 endpoint |
-| `ASSET_PUBLIC_BASE_URL` | the R2 custom domain, or leave empty |
-
-Push to `main` (or run the backend workflow by hand). Then:
-
-1. Copy the API's URL from https://console.cloud.google.com/run (like `https://water-buddy-api-xxxx.a.run.app`) into a variable `API_URL`.
-2. Run the admin workflow; copy the admin URL into a variable `ADMIN_URL` and run the backend workflow again (so the API accepts the panel).
-3. Firebase console → Authentication → Sign-in method: make sure **Google** is enabled (the admin panel signs in with it).
-   Then Settings → Authorized domains → add the admin URL's domain.
-4. Add yourself as the first admin, from your PC, with `DATABASE_URL` set to the Neon string:
-   `cd backend && npm run admin:add -- you@gmail.com owner`
-5. On the API service in Cloud Run, add the environment variable `SUPPORT_EMAIL` with the address users should write to (shown on `/privacy` and `/delete-account`).
+People install it by opening the file on their phone and allowing installs from that app (Chrome, Files,
+WhatsApp...). When the app is on Play, they uninstall this copy first: Play signs apps with its own key.
 
 ### 5. Google Play
 
@@ -171,12 +144,9 @@ only while the `collection` feature is on.
 ### 10. Campaigns (push messages from the admin panel)
 
 The admin panel's Campaigns page sends pushes with the API's existing FCM permission (the same as nudges).
-Sending happens in batches of 500 people; "Send now" does the first batches straight away, and this job
-starts scheduled campaigns and finishes big ones:
-
-```bash
-gcloud scheduler jobs create http campaigns-run --location=asia-south1 --schedule="*/5 * * * *"   --uri="<API_URL>/v1/campaigns/run" --http-method=POST   --headers="X-Cron-Token=$(gcloud secrets versions access latest --secret=cron-token)"
-```
+Sending happens in batches of 500 people; "Send now" does the first batches straight away, and the
+`campaigns-run` job (every 5 minutes, created by `deploy-first-time.sh`) starts scheduled campaigns and
+finishes big ones.
 
 Each person gets a campaign once, and at most 2 campaigns in any 7 days. On the phone they show under
 "News and tips", silently during the user's sleep hours; tapping opens the screen picked in the campaign.

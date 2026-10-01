@@ -9,7 +9,7 @@ The full product and architecture spec is in [docs/Water-Buddy-Build-and-Scale-G
 | Path | What | Stack |
 |------|------|-------|
 | `android/` | Android app (multi-module) | Kotlin, Jetpack Compose, Hilt, Room, Rive |
-| `backend/` | API + background workers (modular monolith) | Node.js, NestJS, PostgreSQL, Redis, BullMQ |
+| `backend/` | API, with scheduled jobs called by Cloud Scheduler (modular monolith) | Node.js, NestJS, PostgreSQL |
 | `admin/` | Admin panel (admin.yourapp.com) | Next.js, shadcn/ui, TanStack Table |
 | `infra/` | Deployment config (Cloud Run, asia-south1) | Docker, GitHub Actions |
 | `docs/` | Spec and architecture notes | |
@@ -22,7 +22,7 @@ The server only handles sync, social, payments and config.
 ## Local development
 
 ```bash
-docker compose up -d          # Postgres + Redis
+docker compose up -d          # Postgres
 cd backend && cp .env.example .env && npm install && npm run migrate && npm run start:dev
 cd admin && npm install && npm run dev
 # Android: open android/ in Android Studio. Debug builds talk to the backend at

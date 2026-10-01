@@ -12,9 +12,17 @@ interface ConfigDoc {
     defaultMl: number;
     activityMl: Record<'LOW' | 'MODERATE' | 'HIGH', number>;
     climateMl: Record<'COOL' | 'TEMPERATE' | 'HOT' | 'VERY_HOT', number>;
+    exerciseMlPerMin: number;
+    pregnancyMl: number;
+    breastfeedingMl: number;
+    minMl: number;
+    maxMl: number;
   };
   reminders: { snoozeMinutes: number };
 }
+
+/** For configs published before these fields existed (the server fills in the same values). */
+const DEFAULT_EXTRAS = { exerciseMlPerMin: 10, pregnancyMl: 300, breastfeedingMl: 700, minMl: 1200, maxMl: 5000 };
 
 interface Version {
   id: string;
@@ -116,8 +124,9 @@ export default function ConfigPage() {
           <section>
             <h2 className="mb-2 font-medium text-slate-900">Daily goal formula</h2>
             <p className="mb-3 text-sm text-slate-600">
-              Goal = weight × ml per kg (or the default when there&apos;s no weight) + activity extra + climate extra. People who set their own
-              goal keep it.
+              Body (¾ from weight × ml per kg, adjusted for age and for BMI over 30; ¼ from a reference for sex and age) + the kind of day +
+              exercise minutes × ml per minute + climate + pregnancy or breastfeeding, kept between the minimum and maximum. The default is used
+              when nothing is known. People who set their own goal keep it. Details: android/core/mood/GoalCalculator.kt.
             </p>
             <div className="grid gap-4 md:grid-cols-4">
               <Field label="ml per kg">
@@ -134,6 +143,19 @@ export default function ConfigPage() {
               {(['COOL', 'TEMPERATE', 'HOT', 'VERY_HOT'] as const).map((k) => (
                 <Field key={k} label={`Climate ${k.toLowerCase().replace('_', ' ')} +ml`}>
                   <NumberInput value={doc.goal.climateMl[k]} onChange={(v) => set((d) => void (d.goal.climateMl[k] = v))} />
+                </Field>
+              ))}
+              {(
+                [
+                  ['exerciseMlPerMin', 'Exercise ml per minute'],
+                  ['pregnancyMl', 'Pregnancy +ml'],
+                  ['breastfeedingMl', 'Breastfeeding +ml'],
+                  ['minMl', 'Lowest goal ml'],
+                  ['maxMl', 'Highest goal ml'],
+                ] as const
+              ).map(([k, label]) => (
+                <Field key={k} label={label}>
+                  <NumberInput value={doc.goal[k] ?? DEFAULT_EXTRAS[k]} onChange={(v) => set((d) => void (d.goal[k] = v))} />
                 </Field>
               ))}
             </div>

@@ -19,6 +19,11 @@ export abstract class PushSender {
    * a failure as a send.
    */
   abstract send(tokens: string[], message: PushMessage): Promise<string[]>;
+
+  /** Whether FCM still knows [token] (a dry run, nothing shows). Null when it can't tell (e.g. no credentials). */
+  async validate(_token: string): Promise<boolean | null> {
+    return null;
+  }
 }
 
 const DEAD_TOKEN = new Set(['messaging/registration-token-not-registered', 'messaging/invalid-registration-token']);
@@ -80,6 +85,18 @@ export class FcmPushSender extends PushSender {
       this.log.warn(`${missed} of ${tokens.length} pushes not delivered: ${first}`);
     }
     return dead;
+  }
+
+  async validate(token: string): Promise<boolean | null> {
+    try {
+      await getMessaging(this.app).send({ token, data: { type: 'ping' } }, true);
+      return true;
+    } catch (e) {
+      const code = (e as { code?: string }).code ?? '';
+      if (DEAD_TOKEN.has(code)) return false;
+      this.log.warn(`Couldn't check a push token: ${pushFailure(code, e instanceof Error ? e.message : String(e))}`);
+      return null;
+    }
   }
 }
 

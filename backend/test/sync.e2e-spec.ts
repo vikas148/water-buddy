@@ -7,7 +7,6 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { PG_POOL } from '../src/infra/database/database.module';
 import { TokenVerifier } from '../src/infra/firebase/token-verifier';
-import { REDIS } from '../src/infra/redis/redis.module';
 
 /** "token-<uid>" is a valid token for <uid>; anything else is rejected. */
 class FakeVerifier extends TokenVerifier {
@@ -25,8 +24,6 @@ describe('auth + drink log sync (e2e, real Postgres)', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(TokenVerifier)
       .useValue(new FakeVerifier())
-      .overrideProvider(REDIS)
-      .useValue({ quit: async () => undefined })
       .compile();
     app = configureApp(moduleRef.createNestApplication());
     await app.init();

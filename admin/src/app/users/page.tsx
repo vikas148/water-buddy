@@ -11,6 +11,10 @@ import { formatMicros } from '@/lib/money';
 interface UserRow {
   id: string;
   name: string | null;
+  /** Masked; null for guests. */
+  email: string | null;
+  account: 'google' | 'guest';
+  goalMl: number | null;
   country: string | null;
   status: string;
   createdAt: string;
@@ -53,11 +57,12 @@ interface Filters {
   away: string;
   joined: string;
   push: string;
+  account: string;
   minVersion: string;
   sort: string;
 }
 
-const EMPTY: Filters = { q: '', countries: '', status: '', premium: '', active: '', away: '', joined: '', push: '', minVersion: '', sort: 'newest' };
+const EMPTY: Filters = { q: '', countries: '', status: '', premium: '', active: '', away: '', joined: '', push: '', account: '', minVersion: '', sort: 'newest' };
 const DIRECT_LIMIT = 100;
 
 const statusTone = (s: string) => (s === 'active' ? 'green' : s === 'suspended' ? 'amber' : 'red') as 'green' | 'amber' | 'red';
@@ -146,7 +151,7 @@ export default function UsersPage() {
       return next;
     });
   const filtered = Object.entries(filters).some(([k, v]) => k !== 'sort' && v);
-  const textOnly = !!(filters.q || filters.status || filters.push);
+  const textOnly = !!(filters.q || filters.status || filters.push || filters.account);
 
   return (
     <div className="max-w-7xl">
@@ -208,6 +213,11 @@ export default function UsersPage() {
             <option value="7">Joined in the last 7 days</option>
             <option value="30">Joined in the last 30 days</option>
             <option value="90">Joined in the last 90 days</option>
+          </select>
+          <select value={draft.account} onChange={(e) => set('account', e.target.value)} className={select}>
+            <option value="">Account: any</option>
+            <option value="google">Signed up with Google</option>
+            <option value="guest">Guests</option>
           </select>
           <select value={draft.push} onChange={(e) => set('push', e.target.value)} className={select}>
             <option value="">Pushes: any</option>
@@ -319,6 +329,7 @@ export default function UsersPage() {
                       <Badge tone="amber">Premium</Badge>
                     </span>
                   )}
+                  <div className="text-xs text-slate-600">{u.email ?? <span className="text-slate-400">Guest</span>}</div>
                   <div className="font-mono text-[11px] text-slate-500">{u.id}</div>
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap">{countryLabel(u.country)}</td>

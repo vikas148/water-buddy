@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# First deployment to Google Cloud from your PC, and the GitHub settings that let every push to main
+# deploy after that. Safe to run again: everything it creates is skipped if it already exists.
+#
+# Needs: gcloud (signed in as a project owner: `gcloud auth login`), docker, gh (signed in), node.
+# Billing must be on for the project (Firebase "Blaze" plan).
+#
+#   PROJECT=water-buddy-99490 DATABASE_URL='postgresql://...' bash infra/deploy-first-time.sh
+#
+# Optional: REGION (default asia-south1, Mumbai), GITHUB_REPO (default: this repo).
+set -euo pipefail
+
+PROJECT=${PROJECT:?set PROJECT to the Google Cloud project id}
+DATABASE_URL=${DATABASE_URL:?set DATABASE_URL to the Postgres connection string}
+REGION=${REGION:-asia-south1}
+GCLOUD=${GCLOUD:-gcloud}
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+API_SA="water-buddy-api@$PROJECT.iam.gserviceaccount.com"
+DEPLOY_SA="github-deploy@$PROJECT.iam.gserviceaccount.com"
+BUCKET="$PROJECT-art"
+REPO="$REGION-docker.pkg.dev/$PROJECT/water-buddy"
+TAG=$(git -C "$ROOT" rev-parse --short=12 HEAD)
+g() { "$GCLOUD" --project "$PROJECT" --quiet "$@"; }
+say() { printf '\n== %s\n' "$*"; }
+random() { node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"; }
+
+say "Turning on the Google Cloud services"
+g services enable run.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com \
+  cloudscheduler.googleapis.com iam.googleapis.com storage.googleapis.com fcm.googleapis.com \
+  identitytoolkit.googleapis.com androidpublisher.googleapis.com pubsub.googleapis.com
+
+say "Image registry"
+g artifacts repositories describe water-buddy --location "$REGION" >/dev/null 2>&1 \
+  || g artifacts repositories create water-buddy --repository-format=docker --location "$REGION"
+
+say "Service accounts"
+for sa in water-buddy-api github-deploy; do
+  g iam service-accounts describe "$sa@$PROJECT.iam.gserviceaccount.com" >/dev/null 2>&1 || g iam service-accounts create "$sa"
+done
+# The API: delete accounts and sign people out, send pushes, read its secrets.
+for role in firebaseauth.admin firebasecloudmessaging.admin secretmanager.secretAccessor; do
+  g projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$API_SA" --role "roles/$role" --condition=None >/dev/null
+done
+# GitHub: build images, deploy to Cloud Run as the API's account.
+for role in run.admin artifactregistry.writer iam.serviceAccountUser; do
+  g projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$DEPLOY_SA" --role "roles/$role" --condition=None >/dev/null
+done
+
+say "Artwork storage (Cloud Storage, through its S3-compatible API)"
+g storage buckets describe "gs://$BUCKET" >/dev/null 2>&1 \
+  || g storage buckets create "gs://$BUCKET" --location "$REGION" --uniform-bucket-level-access
+g storage buckets add-iam-policy-binding "gs://$BUCKET" --member "serviceAccount:$API_SA" --role roles/storage.objectAdmin >/dev/null
+
+say "Secrets"
+secret() { # name, value (only set when the secret is new)
+  if ! g secrets describe "$1" >/dev/null 2>&1; then
+    printf '%s' "$2" | g secrets create "$1" --data-file=- --replication-policy=automatic >/dev/null
+  fi
+}
+if g secrets describe database-url >/dev/null 2>&1; then
+  printf '%s' "$DATABASE_URL" | g secrets versions add database-url --data-file=- >/dev/null
+else
+  secret database-url "$DATABASE_URL"
+fi
+if ! g secrets describe s3-access-key-id >/dev/null 2>&1; then
+  HMAC=$(g storage hmac create "$API_SA" --format="value(metadata.accessId,secret)")
+  secret s3-access-key-id "$(cut -f1 <<<"$HMAC")"
+  secret s3-secret-access-key "$(cut -f2 <<<"$HMAC")"
+fi
+secret rtdn-token "$(random)"
+secret cron-token "$(random)"
+
+say "Database tables"
+(cd "$ROOT/backend" && npm ci --silent && DATABASE_URL="$DATABASE_URL" node scripts/migrate.mjs)
+
+say "API image"
+"$GCLOUD" auth configure-docker "$REGION-docker.pkg.dev" --quiet >/dev/null
+docker build -t "$REPO/api:$TAG" "$ROOT/backend"
+docker push "$REPO/api:$TAG"
+
+say "API on Cloud Run"
+ENV="FIREBASE_PROJECT_ID=$PROJECT,PLAY_PACKAGE_NAME=com.waterbuddy,STORAGE_DRIVER=s3,S3_BUCKET=$BUCKET,S3_ENDPOINT=https://storage.googleapis.com,S3_REGION=auto"
+g run deploy water-buddy-api --image "$REPO/api:$TAG" --region "$REGION" \
+  --allow-unauthenticated --min-instances 0 --max-instances 10 --memory 512Mi \
+  --service-account "$API_SA" \
+  --set-secrets "DATABASE_URL=database-url:latest,S3_ACCESS_KEY_ID=s3-access-key-id:latest,S3_SECRET_ACCESS_KEY=s3-secret-access-key:latest,RTDN_TOKEN=rtdn-token:latest,CRON_TOKEN=cron-token:latest" \
+  --update-env-vars "$ENV"
+API_URL=$(g run services describe water-buddy-api --region "$REGION" --format 'value(status.url)')
+curl -fsS "$API_URL/healthz" && echo
+
+say "Admin panel on Cloud Run"
+WEB_KEY=$(g services api-keys list --format="value(name)" --filter="displayName~'Browser key'" | head -1)
+WEB_KEY=$([ -n "$WEB_KEY" ] && g services api-keys get-key-string "$WEB_KEY" --format="value(keyString)" || true)
+WEB_KEY=${WEB_KEY:-${FIREBASE_WEB_API_KEY:?no Firebase browser API key found; set FIREBASE_WEB_API_KEY}}
+docker build -t "$REPO/admin:$TAG" \
+  --build-arg NEXT_PUBLIC_API_URL="$API_URL" \
+  --build-arg NEXT_PUBLIC_FIREBASE_API_KEY="$WEB_KEY" \
+  --build-arg NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN="$PROJECT.firebaseapp.com" \
+  --build-arg NEXT_PUBLIC_FIREBASE_PROJECT_ID="$PROJECT" "$ROOT/admin"
+docker push "$REPO/admin:$TAG"
+g run deploy water-buddy-admin --image "$REPO/admin:$TAG" --region "$REGION" \
+  --allow-unauthenticated --min-instances 0 --max-instances 3 --memory 512Mi
+ADMIN_URL=$(g run services describe water-buddy-admin --region "$REGION" --format 'value(status.url)')
+# The API only answers the panel's browser requests from this address.
+g run services update water-buddy-api --region "$REGION" --update-env-vars "ADMIN_ORIGINS=$ADMIN_URL" >/dev/null
+
+say "Google sign-in for the admin panel's address"
+TOKEN=$("$GCLOUD" auth print-access-token)
+AUTH="https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/config"
+DOMAINS=$(curl -fsS -H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: $PROJECT" "$AUTH" \
+  | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const d=JSON.parse(s).authorizedDomains||[];const h=new URL('$ADMIN_URL').host;if(!d.includes(h))d.push(h);console.log(JSON.stringify({authorizedDomains:d}))})")
+curl -fsS -X PATCH -H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: $PROJECT" -H "Content-Type: application/json" \
+  -d "$DOMAINS" "$AUTH?updateMask=authorizedDomains" >/dev/null
+
+say "Scheduled jobs (payment check, campaigns, maintenance)"
+CRON=$(g secrets versions access latest --secret cron-token)
+job() { # name, schedule, path
+  if g scheduler jobs describe "$1" --location "$REGION" >/dev/null 2>&1; then
+    g scheduler jobs update http "$1" --location "$REGION" --schedule "$2" --uri "$API_URL$3" --update-headers "X-Cron-Token=$CRON" >/dev/null
+  else
+    g scheduler jobs create http "$1" --location "$REGION" --schedule "$2" --uri "$API_URL$3" --http-method POST \
+      --headers "X-Cron-Token=$CRON" --time-zone UTC >/dev/null
+  fi
+}
+job billing-reconcile "30 3 * * *" /v1/billing/reconcile
+job campaigns-run "*/5 * * * *" /v1/campaigns/run
+job maintenance "0 2 * * *" /v1/maintenance/run
+
+say "GitHub: deploy every push to main from now on"
+if command -v gh >/dev/null; then
+  if ! gh secret list | grep -q '^GCP_SA_KEY'; then
+    KEY=$(mktemp)
+    g iam service-accounts keys create "$KEY" --iam-account "$DEPLOY_SA" >/dev/null
+    gh secret set GCP_SA_KEY < "$KEY"
+    rm -f "$KEY"
+  fi
+  printf '%s' "$DATABASE_URL" | gh secret set DATABASE_URL
+  gh variable set GCP_PROJECT_ID --body "$PROJECT"
+  gh variable set GCP_REGION --body "$REGION"
+  gh variable set FIREBASE_PROJECT_ID --body "$PROJECT"
+  gh variable set FIREBASE_WEB_API_KEY --body "$WEB_KEY"
+  gh variable set API_URL --body "$API_URL"
+  gh variable set ADMIN_URL --body "$ADMIN_URL"
+  gh variable set S3_BUCKET --body "$BUCKET"
+  gh variable set S3_ENDPOINT --body "https://storage.googleapis.com"
+fi
+
+say "Done"
+echo "API:         $API_URL"
+echo "Admin panel: $ADMIN_URL"
+echo "Next: add yourself as the first admin:"
+echo "  cd backend && DATABASE_URL='<the same connection string>' node scripts/add-admin.mjs you@gmail.com owner"

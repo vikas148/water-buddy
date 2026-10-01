@@ -7,7 +7,6 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { PG_POOL } from '../src/infra/database/database.module';
 import { AccountAdmin, TokenVerifier } from '../src/infra/firebase/token-verifier';
-import { REDIS } from '../src/infra/redis/redis.module';
 import { PushMessage, PushSender } from '../src/modules/notifications/push';
 
 class FakeVerifier extends TokenVerifier {
@@ -45,8 +44,6 @@ describe('v1.1 social: Droplets, friends, nudges, buddies (e2e)', () => {
       .useValue(new FakeAccounts())
       .overrideProvider(PushSender)
       .useValue(push)
-      .overrideProvider(REDIS)
-      .useValue({ quit: async () => undefined })
       .compile();
     app = configureApp(moduleRef.createNestApplication());
     await app.init();

@@ -8,7 +8,6 @@ import { configureApp } from '../src/app.setup';
 import { DEFAULT_CONFIG } from '../src/modules/app-config/config-doc';
 import { PG_POOL } from '../src/infra/database/database.module';
 import { AccountAdmin, TokenVerifier } from '../src/infra/firebase/token-verifier';
-import { REDIS } from '../src/infra/redis/redis.module';
 
 /** "token-<name>": admins sign in as <name>@example.com; app users are the uid <name>. */
 class FakeVerifier extends TokenVerifier {
@@ -41,8 +40,6 @@ describe('admin v1: flags, messages, config, users, admins (e2e)', () => {
       .useValue(new FakeVerifier())
       .overrideProvider(AccountAdmin)
       .useValue(accounts)
-      .overrideProvider(REDIS)
-      .useValue({ quit: async () => undefined })
       .compile();
     app = configureApp(moduleRef.createNestApplication());
     await app.init();

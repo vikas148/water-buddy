@@ -6,7 +6,6 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { PG_POOL } from '../src/infra/database/database.module';
 import { AccountAdmin, TokenVerifier } from '../src/infra/firebase/token-verifier';
-import { REDIS } from '../src/infra/redis/redis.module';
 import { PlayApi, PlayProductPurchase, PlaySubscription } from '../src/modules/billing/play-api';
 import { PushSender } from '../src/modules/notifications/push';
 
@@ -76,8 +75,6 @@ describe('admin insights: payments ledger, revenue, server logs, support tools (
       .useValue({ send: async () => [] })
       .overrideProvider(PlayApi)
       .useValue(play)
-      .overrideProvider(REDIS)
-      .useValue({ quit: async () => undefined })
       .compile();
     app = configureApp(moduleRef.createNestApplication());
     await app.init();

@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Query, UseGuards } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -52,6 +52,12 @@ export class LogBatchDto {
 @Controller('v1')
 export class LogsController {
   constructor(private readonly service: LogsService) {}
+
+  /** Restoring history on a new phone: newest first, 500 a page; pass the last loggedAt as `before`. */
+  @Get('logs')
+  list(@CurrentUser() user: AuthUser, @Query('before') before?: string) {
+    return this.service.list(user.id, before, 500);
+  }
 
   // Colon is escaped so Express treats "logs:batch" as a literal path, not a route param.
   @Post('logs\\:batch')
