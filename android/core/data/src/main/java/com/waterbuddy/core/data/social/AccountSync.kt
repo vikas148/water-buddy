@@ -10,12 +10,14 @@ import com.waterbuddy.core.data.config.ConfigRepository
 import com.waterbuddy.core.data.settings.SettingsRepository
 import com.waterbuddy.core.mood.GoalCalculator
 import com.waterbuddy.core.network.ApiConfig
+import com.waterbuddy.core.network.AuthSession
 import com.waterbuddy.core.network.DeviceDto
 import com.waterbuddy.core.network.ProfileDto
 import com.waterbuddy.core.network.WaterBuddyApi
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.io.IOException
+import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -40,6 +42,7 @@ class AccountSync @Inject constructor(
     private val config: ConfigRepository,
     private val apiConfig: ApiConfig,
     private val push: PushTokenProvider,
+    private val session: AuthSession,
 ) {
     private val json = Json { encodeDefaults = false }
 
@@ -61,9 +64,14 @@ class AccountSync @Inject constructor(
         settings.setSentProfile(encoded)
     }
 
+    /**
+     * Sent again when the token, the app version or the account changes (a new anonymous account after
+     * a sign-out has no phone on the server yet), and once a week in case the server forgot this phone.
+     */
     suspend fun syncPushToken() {
         val token = push.token() ?: return
-        val key = "$token|${apiConfig.appVersion}"
+        val week = LocalDate.now().toEpochDay() / 7
+        val key = "${session.uid}|$token|${apiConfig.appVersion}|$week"
         if (settings.sentPushToken.first() == key) return
         api.registerDevice(DeviceDto(token, apiConfig.appVersion.toString(), "Android ${Build.VERSION.RELEASE}"))
         settings.setSentPushToken(key)

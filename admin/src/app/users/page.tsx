@@ -241,10 +241,15 @@ export default function UsersPage() {
       </Card>
 
       <ErrorBox error={error} />
-      {result && (
+      {result?.lastError && (
+        <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          Not sent yet: {result.lastError}. It tries again every few minutes (see Campaigns).
+        </p>
+      )}
+      {result && !result.lastError && (
         <p className="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-800">
           {result.status === 'sending' ? 'Sending… ' : 'Sent. '}
-          {result.sent.toLocaleString()} delivered{result.skipped ? `, ${result.skipped} skipped (no phone that gets pushes${result.kind === 'campaign' ? ', or the weekly limit' : ''})` : ''}
+          {result.sent.toLocaleString()} delivered{result.skipped ? `, ${result.skipped} skipped (no phone that gets pushes${result.kind === 'campaign' ? ', or at the weekly limit' : ''})` : ''}
           {result.failed ? `, ${result.failed} uninstalled` : ''}. See it under{' '}
           <Link href="/campaigns" className="font-medium underline">
             Campaigns

@@ -26,6 +26,7 @@ interface Campaign {
   scheduledAt: string | null;
   startedAt: string | null;
   finishedAt: string | null;
+  lastError: string | null;
   sent: number;
   skipped: number;
   failed: number;
@@ -258,8 +259,15 @@ function CampaignCard({ c, onChange, onEdit }: { c: Campaign; onChange: () => vo
             <div>
               <div className="text-lg font-semibold text-slate-900 tabular-nums">{c.opened.toLocaleString()}</div>opened{openRate !== null && ` (${openRate}%)`}
             </div>
-            <div title="Matched, but at the weekly limit or without a phone that gets pushes">
-              <div className="text-lg font-semibold text-slate-900 tabular-nums">{c.skipped.toLocaleString()}</div>skipped
+            <div
+              title={
+                c.kind === 'direct'
+                  ? 'No phone that gets pushes: notifications off, the app not installed, or it never registered'
+                  : 'At the weekly limit, or no phone that gets pushes'
+              }
+            >
+              <div className="text-lg font-semibold text-slate-900 tabular-nums">{c.skipped.toLocaleString()}</div>
+              {c.kind === 'direct' ? 'no phone' : 'skipped'}
             </div>
             <div title="The app was uninstalled">
               <div className="text-lg font-semibold text-slate-900 tabular-nums">{c.failed.toLocaleString()}</div>not delivered
@@ -268,6 +276,17 @@ function CampaignCard({ c, onChange, onEdit }: { c: Campaign; onChange: () => vo
         )}
       </div>
 
+      {c.lastError && c.status === 'sending' && (
+        <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          Not sent yet: {c.lastError}. It tries again every few minutes; &quot;Keep sending&quot; tries now.
+        </p>
+      )}
+      {c.status === 'sent' && c.sent === 0 && c.skipped > 0 && (
+        <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+          Nobody got it: {c.kind === 'direct' ? "none of them has a phone that gets pushes (notifications off, or the app hasn't registered yet)" : 'everyone matched was at the weekly limit or has no phone that gets pushes'}.
+          The 🔔 column on the Users page shows who can get pushes.
+        </p>
+      )}
       <div className="mt-3 flex flex-wrap gap-2">
         {editable && <Button onClick={onEdit}>Edit</Button>}
         {c.status !== 'canceled' && <Button onClick={() => setPanel(panel === 'test' ? null : 'test')}>Send a test</Button>}

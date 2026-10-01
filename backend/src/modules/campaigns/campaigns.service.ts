@@ -278,8 +278,10 @@ export class CampaignsService {
       try {
         dead = await this.sender.send(tokens, message(c));
       } catch (e) {
-        // Nothing is marked done, so the next run tries this batch again.
+        // Nothing is marked done, so the next run tries this batch again; the panel shows why.
         this.log.error(`Campaign ${c.id}: sending a batch failed: ${e}`);
+        const reason = e instanceof Error ? e.message : String(e);
+        await this.db.query('UPDATE campaigns SET last_error = $2 WHERE id = $1', [c.id, `Couldn't reach Firebase Cloud Messaging: ${reason}`.slice(0, 500)]);
         return 'stopped';
       }
       const gone = new Set(dead);
@@ -296,7 +298,7 @@ export class CampaignsService {
     }
     const done = rows.length < BATCH;
     await this.db.query(
-      `UPDATE campaigns SET cursor_user = COALESCE($2, cursor_user), sent = sent + $3, skipped = skipped + $4, failed = failed + $5,
+      `UPDATE campaigns SET cursor_user = COALESCE($2, cursor_user), sent = sent + $3, skipped = skipped + $4, failed = failed + $5, last_error = NULL,
               status = CASE WHEN $6 AND status = 'sending' THEN 'sent' ELSE status END,
               finished_at = CASE WHEN $6 AND status = 'sending' THEN now() ELSE finished_at END
        WHERE id = $1`,
@@ -339,6 +341,7 @@ interface CampaignRow {
   started_at: Date | null;
   finished_at: Date | null;
   cursor_user: string | null;
+  last_error: string | null;
   sent: number;
   skipped: number;
   failed: number;
@@ -365,6 +368,7 @@ function toCampaign(r: CampaignRow & { created_by_email: string | null; opened: 
     scheduledAt: r.scheduled_at,
     startedAt: r.started_at,
     finishedAt: r.finished_at,
+    lastError: r.last_error,
     sent: r.sent,
     skipped: r.skipped,
     failed: r.failed,

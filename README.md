@@ -29,6 +29,11 @@ cd admin && npm install && npm run dev
 # http://10.0.2.2:8080 (your PC as seen from the emulator).
 ```
 
+To send real pushes from a local server (campaigns, messages, nudges), download a key from Firebase console →
+Project settings → Service accounts → Generate new private key, save it as `backend/firebase-admin.json` (ignored by
+git) and set `GOOGLE_APPLICATION_CREDENTIALS=firebase-admin.json` in `backend/.env`. Without it, sends show
+"Couldn't reach Firebase Cloud Messaging" in the admin panel.
+
 Firebase Authentication needs two sign-in providers (Firebase console → Authentication → Sign-in method):
 **Anonymous**, or the app can't sync, and **Google**, or nobody can sign in to the admin panel
 ("auth/operation-not-allowed").

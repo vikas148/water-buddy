@@ -21,8 +21,11 @@ class FakeVerifier extends TokenVerifier {
 class FakePush extends PushSender {
   sent: { tokens: string[]; message: PushMessage }[] = [];
   dead = new Set<string>();
+  /** Set to make FCM refuse everything (e.g. missing credentials). */
+  failure: string | null = null;
 
   async send(tokens: string[], message: PushMessage) {
+    if (this.failure) throw new Error(this.failure);
     this.sent.push({ tokens: [...tokens].sort(), message });
     return tokens.filter((t) => this.dead.has(t));
   }
@@ -71,6 +74,7 @@ describe('campaigns (e2e)', () => {
     );
     push.sent = [];
     push.dead.clear();
+    push.failure = null;
     await person('ana', 'IN');
     await person('bob', 'US');
     await person('cara', 'IN', false);
@@ -220,6 +224,17 @@ describe('campaigns (e2e)', () => {
 
       expect((await http().get('/admin/campaigns').query({ kind: 'direct' }).set(as('boss')).expect(200)).body).toHaveLength(3);
       expect((await http().get('/admin/campaigns').query({ kind: 'campaign' }).set(as('boss')).expect(200)).body).toHaveLength(0);
+    });
+  
+    it('shows why a send failed, and sends when tried again', async () => {
+      push.failure = 'Credential implementation provided to initializeApp() failed';
+      const msg = { title: 'Hello', body: 'Testing the pipes', userIds: [ids.ana] };
+      const stuck = (await http().post('/admin/users/notify').set(as('helper')).send(msg).expect(200)).body;
+      expect(stuck).toMatchObject({ status: 'sending', sent: 0, lastError: expect.stringContaining("Couldn't reach Firebase Cloud Messaging: Credential") });
+
+      push.failure = null;
+      const done = (await http().post(`/admin/campaigns/${stuck.id}/continue`).set(as('boss')).expect(200)).body;
+      expect(done).toMatchObject({ status: 'sent', sent: 1, lastError: null });
     });
   });
 });

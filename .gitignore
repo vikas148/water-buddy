@@ -29,3 +29,7 @@ captures/
 *.keystore
 *.jks
 google-services.json
+
+# Service account keys (local push sending, never committed).
+firebase-admin.json
+*-service-account.json

@@ -249,7 +249,13 @@ function Notifications({ user, onSent }: { user: UserDetail; onSent: () => void 
         )}
       </div>
       {sent && !writing && (
-        <p className="mb-3 rounded-lg bg-green-50 p-2 text-sm text-green-800">{sent.sent ? 'Delivered to their phone.' : 'Not delivered: their phone no longer gets pushes.'}</p>
+        <p className={`mb-3 rounded-lg p-2 text-sm ${sent.sent ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-700'}`}>
+          {sent.sent
+            ? 'Delivered to their phone.'
+            : sent.lastError
+              ? `Not sent yet: ${sent.lastError}. It tries again every few minutes.`
+              : 'Not delivered: their phone no longer gets pushes.'}
+        </p>
       )}
       {writing && (
         <div className="mb-4 rounded-xl border border-slate-200 p-4">

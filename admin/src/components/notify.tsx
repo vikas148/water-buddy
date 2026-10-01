@@ -34,6 +34,8 @@ export interface SentCampaign {
   id: string;
   kind: 'campaign' | 'direct';
   status: string;
+  /** Why the last send didn't go through (it retries every few minutes). */
+  lastError: string | null;
   sent: number;
   skipped: number;
   failed: number;
