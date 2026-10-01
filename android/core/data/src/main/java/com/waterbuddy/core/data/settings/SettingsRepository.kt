@@ -13,6 +13,8 @@ import com.waterbuddy.core.model.Climate
 import com.waterbuddy.core.model.OverlayMode
 import com.waterbuddy.core.model.PeekEdge
 import com.waterbuddy.core.model.PeekSize
+import com.waterbuddy.core.model.Pregnancy
+import com.waterbuddy.core.model.Sex
 import com.waterbuddy.core.model.UserSettings
 import java.time.LocalTime
 import javax.inject.Inject
@@ -60,7 +62,19 @@ class SettingsRepository @Inject constructor(
             p[OVERLAY] = s.overlayMode.name
             p[PEEK_EDGE] = s.peekEdge.name
             p[PEEK_SIZE] = s.peekSize.name
+            s.heightCm?.let { p[HEIGHT] = it.toString() } ?: p.remove(HEIGHT)
+            s.sex?.let { p[SEX] = it.name } ?: p.remove(SEX)
+            s.birthYear?.let { p[BIRTH_YEAR] = it } ?: p.remove(BIRTH_YEAR)
+            p[EXERCISE] = s.exerciseMinPerWeek
+            p[PREGNANCY] = s.pregnancy.name
         }
+    }
+
+    /** The first buddy picked at sign-up, until the server has it (the pick works offline too). */
+    val pendingStarter: Flow<String?> = store.data.map { it[PENDING_STARTER] }
+
+    suspend fun setPendingStarter(slug: String?) {
+        store.edit { p -> if (slug == null) p.remove(PENDING_STARTER) else p[PENDING_STARTER] = slug }
     }
 
     /** Snoozes since the last drink; message copy gets sassier as this grows. */
@@ -177,6 +191,11 @@ class SettingsRepository @Inject constructor(
             overlayMode = enumOr(this[OVERLAY], OverlayMode.OFF),
             peekEdge = enumOr(this[PEEK_EDGE], PeekEdge.RIGHT),
             peekSize = enumOr(this[PEEK_SIZE], PeekSize.MEDIUM),
+            heightCm = this[HEIGHT]?.toDoubleOrNull(),
+            sex = this[SEX]?.let { runCatching { enumValueOf<Sex>(it) }.getOrNull() },
+            birthYear = this[BIRTH_YEAR],
+            exerciseMinPerWeek = this[EXERCISE] ?: 0,
+            pregnancy = enumOr(this[PREGNANCY], Pregnancy.NONE),
         )
     }
 
@@ -211,6 +230,12 @@ class SettingsRepository @Inject constructor(
         val VISIT_NAME = stringPreferencesKey("visit_name")
         val VISIT_PET = stringPreferencesKey("visit_pet")
         val VISIT_AT = longPreferencesKey("visit_at")
+        val HEIGHT = stringPreferencesKey("height_cm")
+        val SEX = stringPreferencesKey("sex")
+        val BIRTH_YEAR = intPreferencesKey("birth_year")
+        val EXERCISE = intPreferencesKey("exercise_min_week")
+        val PREGNANCY = stringPreferencesKey("pregnancy")
+        val PENDING_STARTER = stringPreferencesKey("pending_starter")
     }
 }
 

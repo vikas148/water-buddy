@@ -11,6 +11,10 @@ interface DrinkLogDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(log: DrinkLogEntity)
 
+    /** Restored history; a drink already on the phone wins. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(logs: List<DrinkLogEntity>)
+
     @Query("SELECT * FROM drink_logs WHERE deleted = 0 AND loggedAtEpochMs >= :fromMs AND loggedAtEpochMs < :toMs ORDER BY loggedAtEpochMs DESC")
     fun observeBetween(fromMs: Long, toMs: Long): Flow<List<DrinkLogEntity>>
 

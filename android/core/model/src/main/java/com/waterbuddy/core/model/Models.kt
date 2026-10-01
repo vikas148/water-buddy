@@ -14,7 +14,11 @@ data class DrinkLog(
 
 enum class LogSource { APP, NOTIFICATION, OVERLAY, WIDGET }
 
+/** The kind of day: mostly sitting, on your feet, or physical work (workouts are counted separately). */
 enum class Activity { LOW, MODERATE, HIGH }
+enum class Sex { FEMALE, MALE, OTHER }
+/** Kept on the phone only; adds to the goal. */
+enum class Pregnancy { NONE, PREGNANT, BREASTFEEDING }
 enum class Climate { COOL, TEMPERATE, HOT, VERY_HOT }
 enum class OverlayMode { ALWAYS_PEEK, REMINDER_ONLY, OFF }
 
@@ -41,6 +45,12 @@ data class UserSettings(
     val overlayMode: OverlayMode = OverlayMode.OFF,
     val peekEdge: PeekEdge = PeekEdge.RIGHT,
     val peekSize: PeekSize = PeekSize.MEDIUM,
+    // From the sign-up survey; all optional.
+    val heightCm: Double? = null,
+    val sex: Sex? = null,
+    val birthYear: Int? = null,
+    val exerciseMinPerWeek: Int = 0,
+    val pregnancy: Pregnancy = Pregnancy.NONE,
 )
 
 /** Pets never die or suffer: the worst states are SLEEPY and DUSTY. */

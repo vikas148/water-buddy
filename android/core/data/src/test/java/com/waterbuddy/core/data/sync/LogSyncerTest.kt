@@ -129,6 +129,9 @@ private class FakeApi : WaterBuddyApi {
     override suspend fun verifyPurchase(body: com.waterbuddy.core.network.VerifyPurchaseDto) = throw NotImplementedError()
     override suspend fun campaignOpened(id: String) = throw NotImplementedError()
     override suspend fun verifyProduct(body: com.waterbuddy.core.network.VerifyPurchaseDto) = throw NotImplementedError()
+    override suspend fun me() = throw NotImplementedError()
+    override suspend fun logs(before: String?) = throw NotImplementedError()
+    override suspend fun pickStarter(slug: String) = throw NotImplementedError()
 }
 
 /** In-memory stand-in with the same semantics as the Room queries. */
@@ -138,6 +141,7 @@ private class FakeDao : DrinkLogDao {
     fun put(vararg logs: DrinkLogEntity) = logs.forEach { rows[it.id] = it }
 
     override suspend fun upsert(log: DrinkLogEntity) = put(log)
+    override suspend fun insertIgnore(logs: List<DrinkLogEntity>) = logs.forEach { if (it.id !in rows) put(it) }
     override fun observeBetween(fromMs: Long, toMs: Long): Flow<List<DrinkLogEntity>> = flowOf(emptyList())
     override fun observeSince(fromMs: Long): Flow<List<DrinkLogEntity>> = flowOf(emptyList())
     override suspend fun totalBetween(fromMs: Long, toMs: Long) = 0

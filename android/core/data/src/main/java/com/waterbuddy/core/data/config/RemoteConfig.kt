@@ -64,6 +64,11 @@ data class RemoteConfig(
                     defaultMl = s.goal.defaultMl,
                     activityMl = defaults.activityMl + s.goal.activityMl.mapNotNull { (k, v) -> enumOrNull<Activity>(k)?.let { it to v } },
                     climateMl = defaults.climateMl + s.goal.climateMl.mapNotNull { (k, v) -> enumOrNull<Climate>(k)?.let { it to v } },
+                    exerciseMlPerMin = s.goal.exerciseMlPerMin,
+                    pregnancyMl = s.goal.pregnancyMl,
+                    breastfeedingMl = s.goal.breastfeedingMl,
+                    minMl = s.goal.minMl,
+                    maxMl = s.goal.maxMl.coerceAtLeast(s.goal.minMl + 500),
                 ),
                 snoozeMinutes = s.reminders.snoozeMinutes.coerceIn(1, 120),
                 messages = MessagePacks.BUILT_IN.withOverrides(

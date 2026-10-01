@@ -6,7 +6,8 @@ import com.waterbuddy.core.model.TimeOfDay
 /**
  * The single source of mood, shared by the pond, the overlay and notifications.
  * The result feeds the Rive state machine inputs and picks the message pack.
- * TODO: load the rules table from Remote Config JSON so moods can be tuned without a release.
+ * The rules stay in code on purpose: each mood needs its own art and lines, so a new rule ships with
+ * a release anyway. What a mood says is tuned from the admin panel (message packs).
  */
 object MoodEngine {
     fun mood(

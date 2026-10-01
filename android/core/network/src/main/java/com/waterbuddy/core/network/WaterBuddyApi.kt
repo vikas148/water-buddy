@@ -9,6 +9,7 @@ import retrofit2.http.Header
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 /** Mirrors backend /v1 routes. The Firebase ID token is attached by [AuthInterceptor]. */
 interface WaterBuddyApi {
@@ -30,6 +31,11 @@ interface WaterBuddyApi {
     /** Name, goal and day times, so friends see progress and nudges respect quiet hours. */
     @PATCH("v1/me") suspend fun updateProfile(@Body body: ProfileDto)
 
+    @GET("v1/me") suspend fun me(): MeDto
+
+    /** Drinks on the server, newest first, 500 a page (restoring a new phone). */
+    @GET("v1/logs") suspend fun logs(@Query("before") before: String?): LogsPageDto
+
     @POST("v1/devices") suspend fun registerDevice(@Body body: DeviceDto)
 
     @GET("v1/friends") suspend fun friends(): List<FriendDto>
@@ -44,6 +50,8 @@ interface WaterBuddyApi {
     @GET("v1/pets") suspend fun collection(): CollectionDto
     @POST("v1/pets/{slug}/adopt") suspend fun adopt(@Path("slug") slug: String): CollectionDto
     @POST("v1/pets/{slug}/activate") suspend fun activate(@Path("slug") slug: String): CollectionDto
+    /** The free first buddy picked at sign-up. */
+    @POST("v1/pets/{slug}/starter") suspend fun pickStarter(@Path("slug") slug: String): CollectionDto
     @POST("v1/pets/{slug}/place") suspend fun place(@Path("slug") slug: String, @Body body: PlaceDto): CollectionDto
 
     /** After a Play purchase or restore: the server checks it with Google and grants Premium. */
@@ -65,7 +73,34 @@ data class ProfileDto(
     val weightKg: Double? = null,
     val activity: String? = null,
     val overlayMode: String? = null,
+    val sex: String? = null,
+    val birthYear: Int? = null,
+    val heightCm: Double? = null,
+    val exerciseMinWeek: Int? = null,
+    val climate: String? = null,
 )
+
+/** GET /v1/me: the profile on the server, restored when an existing account signs in on a new phone. */
+@Serializable
+data class MeDto(
+    val id: String,
+    val name: String? = null,
+    val goalMl: Int? = null,
+    val wakeTime: String? = null,
+    val sleepTime: String? = null,
+    val weightKg: Double? = null,
+    val activity: String? = null,
+    val overlayMode: String? = null,
+    val sex: String? = null,
+    val birthYear: Int? = null,
+    val heightCm: Double? = null,
+    val exerciseMinWeek: Int? = null,
+    val climate: String? = null,
+    val email: String? = null,
+    val starterPet: String? = null,
+)
+
+@Serializable data class LogsPageDto(val logs: List<LogDto> = emptyList(), val nextBefore: String? = null)
 
 @Serializable data class DeviceDto(val token: String, val appVersion: String? = null, val osVersion: String? = null)
 
@@ -112,6 +147,8 @@ data class PetDto(
     val price: Int = 0,
     val premiumOnly: Boolean = false,
     val evolvesAtStreak: Int? = null,
+    /** Can be picked for free at sign-up. */
+    val starter: Boolean = false,
     val owned: Boolean = false,
     /** Decorations only: switched on in the pond. */
     val placed: Boolean = false,
@@ -126,6 +163,8 @@ data class CollectionDto(
     /** Decorations switched on in the pond. */
     val decor: List<String> = emptyList(),
     val pets: List<PetDto> = emptyList(),
+    /** The free first buddy, once picked. */
+    val starterPet: String? = null,
 )
 
 @Serializable
@@ -147,6 +186,11 @@ data class GoalDto(
     val defaultMl: Int = 2000,
     val activityMl: Map<String, Int> = emptyMap(),
     val climateMl: Map<String, Int> = emptyMap(),
+    val exerciseMlPerMin: Int = 10,
+    val pregnancyMl: Int = 300,
+    val breastfeedingMl: Int = 700,
+    val minMl: Int = 1200,
+    val maxMl: Int = 5000,
 )
 
 @Serializable data class RemindersDto(val snoozeMinutes: Int = 10)

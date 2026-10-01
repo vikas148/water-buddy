@@ -100,5 +100,9 @@ dependencies {
     implementation(libs.firebase.config)
     implementation(libs.firebase.crashlytics)
     implementation(libs.firebase.analytics)
+    // Sign in with Google (Credential Manager), then Firebase Auth with the Google ID token.
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play)
+    implementation(libs.google.id)
     testImplementation(libs.junit)
 }

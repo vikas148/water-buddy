@@ -28,6 +28,9 @@ import retrofit2.HttpException
 /** Implemented by the app with Firebase Cloud Messaging; null when push isn't available. */
 interface PushTokenProvider {
     suspend fun token(): String?
+
+    /** Throws away the current token, so the next [token] is a new one. */
+    suspend fun reset() {}
 }
 
 /**
@@ -57,6 +60,11 @@ class AccountSync @Inject constructor(
             weightKg = s.weightKg,
             activity = s.activity.name,
             overlayMode = s.overlayMode.name,
+            sex = s.sex?.name,
+            birthYear = s.birthYear,
+            heightCm = s.heightCm,
+            exerciseMinWeek = s.exerciseMinPerWeek,
+            climate = s.climate.name,
         )
         val encoded = json.encodeToString(ProfileDto.serializer(), profile)
         if (settings.sentProfile.first() == encoded) return
@@ -68,13 +76,32 @@ class AccountSync @Inject constructor(
      * Sent again when the token, the app version or the account changes (a new anonymous account after
      * a sign-out has no phone on the server yet), and once a week in case the server forgot this phone.
      */
-    suspend fun syncPushToken() {
+    suspend fun syncPushToken(retried: Boolean = false) {
         val token = push.token() ?: return
         val week = LocalDate.now().toEpochDay() / 7
         val key = "${session.uid}|$token|${apiConfig.appVersion}|$week"
         if (settings.sentPushToken.first() == key) return
-        api.registerDevice(DeviceDto(token, apiConfig.appVersion.toString(), "Android ${Build.VERSION.RELEASE}"))
+        try {
+            api.registerDevice(DeviceDto(token, apiConfig.appVersion.toString(), "Android ${Build.VERSION.RELEASE}"))
+        } catch (e: HttpException) {
+            // 410: Firebase no longer knows this token (Google Play services reset); get a new one, once.
+            if (e.code() != 410 || retried) throw e
+            push.reset()
+            return syncPushToken(retried = true)
+        }
         settings.setSentPushToken(key)
+    }
+
+    /** The free first buddy picked during sign-up, once the server can be reached. */
+    suspend fun syncStarter() {
+        val slug = settings.pendingStarter.first() ?: return
+        try {
+            api.pickStarter(slug)
+        } catch (e: HttpException) {
+            // 409: one was already picked (another phone); 400/404: not a starter any more. Nothing to retry.
+            if (e.code() >= 500) throw e
+        }
+        settings.setPendingStarter(null)
     }
 }
 
@@ -89,6 +116,7 @@ class AccountSyncWorker @AssistedInject constructor(
     override suspend fun doWork(): Result = try {
         account.syncProfile()
         account.syncPushToken()
+        account.syncStarter()
         // Keeps the active buddy and Droplets fresh for every screen.
         collection.refresh()
         Result.success()

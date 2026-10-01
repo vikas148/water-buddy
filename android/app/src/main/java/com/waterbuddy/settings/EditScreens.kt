@@ -29,7 +29,7 @@ import com.waterbuddy.onboarding.DayForm
 import com.waterbuddy.onboarding.GoalForm
 import com.waterbuddy.onboarding.OnboardingViewModel
 
-/** Change weight, activity and climate after onboarding. */
+/** The sign-up answers that set the daily goal, and the goal itself. */
 @Composable
 fun GoalEditScreen(onBack: () -> Unit, viewModel: OnboardingViewModel = hiltViewModel()) {
     val draft by viewModel.draft.collectAsStateWithLifecycle()

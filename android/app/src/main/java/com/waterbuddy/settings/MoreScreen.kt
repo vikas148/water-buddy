@@ -1,5 +1,10 @@
 package com.waterbuddy.settings
 
+import androidx.activity.compose.LocalActivity
+import com.waterbuddy.account.GoogleSignIn
+import com.waterbuddy.account.GoogleSignInOutcome
+import com.waterbuddy.onboarding.GoogleButton
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.aspectRatio
@@ -107,10 +112,41 @@ class MoreViewModel @Inject constructor(
     observeHistory: ObserveHistory,
     configRepository: ConfigRepository,
     private val deleteAccount: DeleteAccount,
-    session: AuthSession,
+    private val session: AuthSession,
+    private val google: GoogleSignIn,
 ) : ViewModel() {
     /** Firebase UID; support can search for it in the admin panel. */
     val supportId: String? = session.uid
+
+    /** The Google account, or null for a guest. */
+    private val _account = MutableStateFlow(if (session.hasGoogleAccount) session.email else null)
+    val account: StateFlow<String?> = _account
+
+    sealed interface Linking {
+        data object Idle : Linking
+        data object Working : Linking
+        data class Done(val message: String) : Linking
+        data class Failed(val message: String) : Linking
+    }
+
+    private val _linking = MutableStateFlow<Linking>(Linking.Idle)
+    val linking: StateFlow<Linking> = _linking
+
+    /** A guest signs up with Google: this phone's pond is kept (or a pond already on that account comes back). */
+    fun linkGoogle(activity: android.app.Activity) {
+        if (_linking.value == Linking.Working) return
+        _linking.value = Linking.Working
+        viewModelScope.launch {
+            _linking.value = when (val r = google.signIn(activity)) {
+                is GoogleSignInOutcome.SignedIn -> {
+                    _account.value = r.email ?: session.email
+                    Linking.Done(if (r.restored) "Welcome back! Your pond from that account is here." else "Your pond is now saved to ${r.email ?: "your Google account"}.")
+                }
+                GoogleSignInOutcome.Cancelled -> Linking.Idle
+                is GoogleSignInOutcome.Failed -> Linking.Failed(r.message)
+            }
+        }
+    }
 
     val config: StateFlow<RemoteConfig> = configRepository.config
 
@@ -219,6 +255,7 @@ fun MoreScreen(
     ) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         ProfileCard(history, onOpenPet)
+        AccountCard(viewModel)
         PremiumCard(config.premium.active, onOpenPremium, onOpenShop)
         ReminderHealthBanner()
 
@@ -293,6 +330,41 @@ fun MoreScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+    }
+}
+
+/** Signed in with Google, or a guest with a way to sign up. */
+@Composable
+private fun AccountCard(viewModel: MoreViewModel) {
+    val account by viewModel.account.collectAsStateWithLifecycle()
+    val linking by viewModel.linking.collectAsStateWithLifecycle()
+    val activity = LocalActivity.current
+    FrostedCard(Modifier.fillMaxWidth()) {
+        val email = account
+        if (email != null) {
+            Text("Signed in with Google", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(email, style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Your pond, buddies and history are saved. Sign in with this account on a new phone to get them back.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        } else {
+            Text("You're using Water Buddy as a guest", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Sign up with Google to keep your pond safe and use it on another phone. Everything here stays.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
+            )
+            GoogleButton(working = linking == MoreViewModel.Linking.Working, onClick = { activity?.let(viewModel::linkGoogle) }, label = "Sign up with Google")
+        }
+        when (val l = linking) {
+            is MoreViewModel.Linking.Done -> Text(l.message, style = MaterialTheme.typography.bodySmall, color = WaterColors.Leaf, modifier = Modifier.padding(top = 8.dp))
+            is MoreViewModel.Linking.Failed -> Text(l.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+            else -> Unit
         }
     }
 }

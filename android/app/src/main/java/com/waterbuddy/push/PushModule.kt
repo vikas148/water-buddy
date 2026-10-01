@@ -23,6 +23,12 @@ class FirebasePushTokenProvider @Inject constructor() : PushTokenProvider {
             null
         }
     }
+
+    override suspend fun reset() {
+        withContext(Dispatchers.IO) {
+            runCatching { Tasks.await(FirebaseMessaging.getInstance().deleteToken(), 20, TimeUnit.SECONDS) }
+        }
+    }
 }
 
 @Module
