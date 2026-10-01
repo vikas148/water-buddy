@@ -257,8 +257,8 @@ describe('admin insights: payments ledger, revenue, server logs, support tools (
 
       // Found by the order number on their Google Play receipt, renewals included.
       const found = (await http().get('/admin/users').query({ q: 'gpa.1234-5678..0' }).set(as('helper')).expect(200)).body;
-      expect(found).toEqual([]);
-      expect((await http().get('/admin/users').query({ q: 'gpa.1234' }).set(as('helper')).expect(200)).body.map((u: { id: string }) => u.id)).toEqual([cara]);
+      expect(found.users).toEqual([]);
+      expect((await http().get('/admin/users').query({ q: 'gpa.1234' }).set(as('helper')).expect(200)).body.users.map((u: { id: string }) => u.id)).toEqual([cara]);
 
       const timeline = (await http().get(`/admin/users/${cara}/activity`).set(as('helper')).expect(200)).body;
       const titles = timeline.items.map((i: { title: string }) => i.title);

@@ -12,7 +12,7 @@ import java.time.Duration
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
 
-/** Pushes from the server: nudges from friends and campaigns from the admin panel. Runs on a background thread. */
+/** Pushes from the server: nudges from friends, and campaigns and messages from the admin panel. Runs on a background thread. */
 @AndroidEntryPoint
 class WaterBuddyMessagingService : FirebaseMessagingService() {
     @Inject lateinit var scheduler: SyncScheduler
@@ -35,10 +35,10 @@ class WaterBuddyMessagingService : FirebaseMessagingService() {
                 settings.setVisit(Visit(name, pet, System.currentTimeMillis()))
                 nudges.show(data["title"] ?: "$name nudged you", data["body"] ?: "Time for a glass of water! 💧", pet)
             }
-            "campaign" -> runBlocking {
+            "campaign", "message" -> runBlocking {
                 val title = data["title"] ?: return@runBlocking
                 val body = data["body"] ?: return@runBlocking
-                campaigns.show(title, body, data["campaignId"].orEmpty(), data["link"] ?: "home")
+                campaigns.show(title, body, data["campaignId"].orEmpty(), data["link"] ?: "home", direct = data["type"] == "message")
             }
         }
     }

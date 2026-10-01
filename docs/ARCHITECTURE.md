@@ -36,8 +36,12 @@ One route per module in the guide: dashboard, features, experiments, users, paym
 - **Server logs** (`/logs`): failed requests (4xx, 5xx) with route, user and app version, warnings and errors the
   server logs (`ServerLogger`), and per-route traffic per hour (`api_stats`). Support can turn on detailed logging for
   one user (every request, up to 3 days). Kept 30 days (traffic 90). See `backend/src/common/server-logs`.
+- **Users** (`/users`): filters (country, status, Premium, drank water lately, away, joined, pushes, app version) that
+  are the same as a campaign audience (`campaigns/audience.ts`), a by-country overview (`GET /admin/users/countries`),
+  and notifications to ticked people (direct messages, up to 100, outside the weekly limit) or to everyone matching
+  (a campaign).
 - **User page** (`/users/[id]`): activity timeline (water, days, Droplets, buddies, payments, friends, errors, support
-  actions), that user's server logs, Premium presets up to 10 years, "Re-check with Google Play", taking Droplets back.
+  actions, notifications), notifications sent to them (and a box to send one), that user's server logs, Premium presets up to 10 years, "Re-check with Google Play", taking Droplets back.
   Users are found by ID, Support ID, name or Play order number.
 - **Message packs** (`/messages`): the buddy's lines per mood and language (English and Hindi), served to the app in
   `/v1/config` (the user's language, English where a mood has none). Lines missing on the server stay built into the
@@ -46,4 +50,5 @@ One route per module in the guide: dashboard, features, experiments, users, paym
   users), with a reach estimate, a test send to one phone, send now or scheduled. `CampaignsService` sends in batches
   of 500 in user-id order and remembers where it got to; `POST /v1/campaigns/run` (Cloud Scheduler) starts scheduled
   ones and continues. Once per person, at most 2 a week. The app shows them in the "News and tips" channel
-  (`CampaignNotifier`) and opens `waterbuddy://open/<screen>`, reporting the tap for the open rate.
+  (`CampaignNotifier`) and opens `waterbuddy://open/<screen>`, reporting the tap for the open rate. Direct messages
+  (kind `direct`, sends recorded as source `message`) use the "Messages from Water Buddy" channel.

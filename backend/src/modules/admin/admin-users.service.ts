@@ -8,6 +8,41 @@ import { ProgressService } from '../logs/progress.service';
 import { UsersService } from '../users/users.service';
 import { AdminBillingService } from './admin-billing.service';
 import { AdminSocialService } from './admin-social.service';
+import { Audience, audienceConditions, cleanAudience, premiumSql } from '../campaigns/audience';
+import { CampaignsService } from '../campaigns/campaigns.service';
+
+/** Filters of the user list (query parameters). */
+export interface UserSearch {
+  q?: string;
+  status?: string;
+  /** Comma-separated two-letter codes. */
+  countries?: string;
+  premium?: string;
+  /** Logged water in the last N days. */
+  active?: string;
+  /** Hasn't opened the app for N+ days. */
+  away?: string;
+  /** Joined in the last N days. */
+  joined?: string;
+  minVersion?: string;
+  /** yes: has a phone that gets pushes; no: hasn't. */
+  push?: string;
+  sort?: string;
+  offset?: string;
+  limit?: string;
+}
+
+/** The part of the list's filters that a campaign audience understands. */
+export function filterAudience(f: UserSearch): Audience {
+  return cleanAudience({
+    countries: f.countries ? f.countries.split(',') : undefined,
+    premium: (f.premium || undefined) as Audience['premium'],
+    activeWithinDays: f.active ? Number(f.active) : undefined,
+    inactiveForDays: f.away ? Number(f.away) : undefined,
+    joinedWithinDays: f.joined ? Number(f.joined) : undefined,
+    minAppVersion: f.minVersion ? Number(f.minVersion) : undefined,
+  });
+}
 
 export const USER_ACTIONS = [
   'suspend',
@@ -44,41 +79,125 @@ export class AdminUsersService {
     private readonly progress: ProgressService,
     private readonly social: AdminSocialService,
     private readonly billing: AdminBillingService,
+    private readonly campaigns: CampaignsService,
   ) {}
 
-  /** By user ID, Support ID (Firebase UID), name, or a Google Play order number from a receipt (GPA.…). */
-  async search(q: string | undefined, status: string | undefined) {
-    const term = q?.trim() || null;
-    const order = term && /^GPA\./i.test(term) ? term.toUpperCase() : null;
-    const { rows } = await this.db.query(
-      `SELECT u.id, u.name, u.country, u.status, u.created_at, u.last_seen_at, u.app_version,
-              (SELECT count(*) FROM drink_logs d WHERE d.user_id = u.id AND d.deleted_at IS NULL)::int AS logs
-       FROM users u
-       WHERE ($1::text IS NULL
-              OR u.id = $2::uuid
-              OR u.firebase_uid = $1
-              OR u.name ILIKE '%' || $1 || '%'
-              -- A receipt shows the first order; renewals add "..0", "..1" to it.
-              OR ($4::text IS NOT NULL AND u.id IN (
-                    SELECT user_id FROM payments WHERE upper(order_id) LIKE $4 || '%'
-                    UNION SELECT user_id FROM subscriptions WHERE upper(latest_order_id) LIKE $4 || '%'
-                    UNION SELECT user_id FROM product_purchases WHERE upper(order_id) LIKE $4 || '%')))
-         AND ($3::text IS NULL OR u.status = $3)
-       ORDER BY u.created_at DESC
-       LIMIT 50`,
-      // The ID goes in its own parameter: casting arbitrary search text to uuid would fail.
-      [term, term !== null && UUID.test(term) ? term : null, status || null, order],
-    );
-    return rows.map((r) => ({
-      id: r.id,
-      name: mask(r.name),
-      country: r.country,
-      status: r.status,
-      createdAt: r.created_at,
-      lastSeenAt: r.last_seen_at,
-      appVersion: r.app_version,
-      logs: r.logs,
-    }));
+  /**
+   * The user list: free text (user ID, Support ID, name or a Google Play order number from a receipt,
+   * GPA.…) plus filters (country, status, Premium, activity, joined, app version, can get pushes).
+   * The filters are the same as a campaign's audience, so "send to everyone matching" reaches this list.
+   */
+  async search(f: UserSearch) {
+    const params: unknown[] = [];
+    const p = (v: unknown) => {
+      params.push(v);
+      return `$${params.length}`;
+    };
+    const where: string[] = [];
+    const term = f.q?.trim() || null;
+    if (term) {
+      const order = /^GPA\./i.test(term) ? term.toUpperCase() : null;
+      const t = p(term);
+      where.push(`(u.firebase_uid = ${t} OR u.name ILIKE '%' || ${t} || '%'
+        ${UUID.test(term) ? `OR u.id = ${p(term)}::uuid` : ''}
+        ${order ? `OR u.id IN (SELECT user_id FROM payments WHERE upper(order_id) LIKE ${p(order)} || '%'
+             UNION SELECT user_id FROM subscriptions WHERE upper(latest_order_id) LIKE $${params.length} || '%'
+             UNION SELECT user_id FROM product_purchases WHERE upper(order_id) LIKE $${params.length} || '%')` : ''})`);
+    }
+    if (f.status) where.push(`u.status = ${p(f.status)}`);
+    where.push(...audienceConditions(filterAudience(f), params));
+    if (f.push === 'yes') where.push('EXISTS (SELECT 1 FROM devices d WHERE d.user_id = u.id)');
+    if (f.push === 'no') where.push('NOT EXISTS (SELECT 1 FROM devices d WHERE d.user_id = u.id)');
+    const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const sort = { oldest: 'u.created_at ASC', seen: 'u.last_seen_at DESC NULLS LAST' }[f.sort ?? ''] ?? 'u.created_at DESC';
+    const limit = Math.min(Math.max(Number(f.limit) || 50, 1), 200);
+    const offset = Math.max(Number(f.offset) || 0, 0);
+    const premium = premiumSql(params);
+    const [count, page] = await Promise.all([
+      this.db.query(`SELECT count(*)::int AS n FROM users u ${clause}`, params.slice(0, params.length - 1)),
+      this.db.query(
+        `SELECT u.id, u.name, u.country, u.status, u.created_at, u.last_seen_at, u.app_version,
+                (SELECT count(*) FROM drink_logs d WHERE d.user_id = u.id AND d.deleted_at IS NULL)::int AS logs,
+                (SELECT COALESCE(sum(t.total_ml), 0) FROM daily_totals t WHERE t.user_id = u.id AND t.day >= current_date - 6)::int AS water_7d,
+                (SELECT count(*) FROM devices d WHERE d.user_id = u.id)::int AS phones,
+                ${premium} AS premium
+         FROM users u ${clause}
+         ORDER BY ${sort}, u.id LIMIT ${limit} OFFSET ${offset}`,
+        params,
+      ),
+    ]);
+    return {
+      total: count.rows[0].n,
+      offset,
+      limit,
+      users: page.rows.map((r) => ({
+        id: r.id,
+        name: mask(r.name),
+        country: r.country,
+        status: r.status,
+        createdAt: r.created_at,
+        lastSeenAt: r.last_seen_at,
+        appVersion: r.app_version,
+        logs: r.logs,
+        water7d: r.water_7d,
+        phones: r.phones,
+        premium: r.premium,
+      })),
+    };
+  }
+
+  /** Users per country: how many, how active, Premium, reachable by push, water and revenue. */
+  async countries() {
+    const params: unknown[] = [];
+    const premium = premiumSql(params);
+    const country = "COALESCE(NULLIF(upper(u.country), ''), '??')";
+    const [people, water, revenue] = await Promise.all([
+      this.db.query(
+        `SELECT ${country} AS country, count(*)::int AS users,
+                count(*) FILTER (WHERE u.created_at > now() - interval '30 days')::int AS new_30d,
+                count(*) FILTER (WHERE u.last_seen_at > now() - interval '7 days')::int AS opened_7d,
+                count(*) FILTER (WHERE u.status = 'suspended')::int AS suspended,
+                count(*) FILTER (WHERE ${premium})::int AS premium,
+                count(*) FILTER (WHERE EXISTS (SELECT 1 FROM devices d WHERE d.user_id = u.id))::int AS reachable
+         FROM users u GROUP BY 1 ORDER BY users DESC, 1`,
+        params,
+      ),
+      this.db.query(
+        `SELECT ${country} AS country, count(DISTINCT t.user_id)::int AS active_7d, round(avg(t.total_ml))::int AS avg_ml,
+                round(100.0 * count(*) FILTER (WHERE t.met) / NULLIF(count(*), 0))::int AS goal_pct
+         FROM daily_totals t JOIN users u ON u.id = t.user_id
+         WHERE t.total_ml > 0 AND t.day >= current_date - 6 GROUP BY 1`,
+      ),
+      this.db.query(
+        `SELECT COALESCE(NULLIF(upper(country), ''), '??') AS country, currency, COALESCE(sum(amount_micros), 0)::bigint AS micros,
+                count(DISTINCT user_id)::int AS payers
+         FROM payments WHERE refunded_at IS NULL GROUP BY 1, 2`,
+      ),
+    ]);
+    const byCountry = new Map(water.rows.map((w) => [w.country as string, w]));
+    return people.rows.map((r) => {
+      const w = byCountry.get(r.country);
+      const money = revenue.rows.filter((m) => m.country === r.country);
+      return {
+        country: r.country,
+        users: r.users,
+        new30d: r.new_30d,
+        opened7d: r.opened_7d,
+        active7d: w?.active_7d ?? 0,
+        avgMl: w?.avg_ml ?? null,
+        goalPct: w?.goal_pct ?? null,
+        premium: r.premium,
+        reachable: r.reachable,
+        suspended: r.suspended,
+        payers: money.reduce((n, m) => n + m.payers, 0),
+        revenue: Object.fromEntries(money.map((m) => [m.currency ?? '?', Number(m.micros)])),
+      };
+    });
+  }
+
+  /** A notification to users support picked (a user page, or users ticked in the list). */
+  notify(userIds: string[], input: { title?: string; body?: string; link?: string | null }, admin: AdminUser) {
+    return this.campaigns.sendDirect(userIds, input, admin);
   }
 
   private async row(id: string) {
@@ -90,7 +209,7 @@ export class AdminUsersService {
 
   async detail(id: string) {
     const u = await this.row(id);
-    const [devices, days, totals, notes, history, droplets, streak, social, billing] = await Promise.all([
+    const [devices, days, totals, notes, history, droplets, streak, social, billing, notifications] = await Promise.all([
       this.db.query('SELECT app_version, os_version, last_seen_at FROM devices WHERE user_id = $1 ORDER BY last_seen_at DESC', [id]),
       this.db.query(
         `SELECT to_char((logged_at AT TIME ZONE $2)::date, 'YYYY-MM-DD') AS day, sum(amount_ml)::int AS ml, count(*)::int AS logs
@@ -125,6 +244,13 @@ export class AdminUsersService {
         [id],
       ),
       this.billing.userBilling(id),
+      this.db.query(
+        `SELECT n.source, n.sent_at, n.opened_at, c.id AS campaign_id, c.kind, c.title, c.body
+         FROM notification_sends n LEFT JOIN campaigns c ON c.id = n.template_or_campaign_id
+         WHERE n.user_id = $1 AND n.source IN ('campaign', 'message', 'campaign_test')
+         ORDER BY n.sent_at DESC LIMIT 20`,
+        [id],
+      ),
     ]);
     const s = social.rows[0];
     return {
@@ -154,6 +280,14 @@ export class AdminUsersService {
       totals: { logs: totals.rows[0].logs, ml: totals.rows[0].ml, firstLog: totals.rows[0].first_log, lastLog: totals.rows[0].last_log },
       notes: notes.rows.map((n) => ({ id: String(n.id), text: n.text, createdAt: n.created_at, admin: n.admin })),
       history: history.rows.map((h) => ({ id: String(h.id), action: h.action, reason: h.reason, at: h.at, admin: h.admin })),
+      notifications: notifications.rows.map((n) => ({
+        source: n.source,
+        campaignId: n.campaign_id == null ? null : String(n.campaign_id),
+        title: n.title,
+        body: n.body,
+        sentAt: n.sent_at,
+        openedAt: n.opened_at,
+      })),
     };
   }
 
@@ -293,6 +427,13 @@ export class AdminUsersService {
          UNION ALL
          (SELECT l.at, 'error', COALESCE(l.status || ' ', '') || COALESCE(l.method || ' ' || l.route, l.source), l.message
           FROM server_logs l, lim WHERE l.user_id = $1 AND l.level <> 'info' AND l.at < lim.before ORDER BY l.at DESC LIMIT $3)
+         UNION ALL
+         (SELECT n.sent_at, 'notification',
+                 CASE n.source WHEN 'message' THEN 'Message: ' WHEN 'campaign_test' THEN 'Test: ' ELSE 'Campaign: ' END || COALESCE(c.title, '(deleted)'),
+                 CASE WHEN n.opened_at IS NOT NULL THEN 'opened ' || to_char(n.opened_at AT TIME ZONE u.tz, 'DD Mon HH24:MI') END
+          FROM notification_sends n LEFT JOIN campaigns c ON c.id = n.template_or_campaign_id, u, lim
+          WHERE n.user_id = $1 AND n.source IN ('campaign', 'message', 'campaign_test') AND n.sent_at < lim.before
+          ORDER BY n.sent_at DESC LIMIT $3)
          UNION ALL
          (SELECT a.at, 'support', replace(a.action, 'user.', 'Support: '), COALESCE(a.reason, '') || COALESCE(' · ' || ad.email, '')
           FROM audit_log a LEFT JOIN admin_users ad ON ad.id = a.admin_id, lim WHERE a.target = 'user:' || $1 AND a.at < lim.before

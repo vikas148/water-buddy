@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, ForbiddenException, Get, Headers, HttpCode, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Headers, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { IsIn, IsObject, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { CurrentAdmin } from '../../common/decorators/current-admin.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -36,9 +36,10 @@ class ScheduleDto {
 export class AdminCampaignsController {
   constructor(private readonly campaigns: CampaignsService) {}
 
+  /** kind=campaign or kind=direct (messages sent from the user pages); both by default. */
   @Get()
-  list() {
-    return this.campaigns.list();
+  list(@Query('kind') kind?: string) {
+    return this.campaigns.list(kind);
   }
 
   @Post()

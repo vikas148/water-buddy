@@ -6,5 +6,6 @@ import { CampaignsService } from './campaigns.service';
 @Module({
   controllers: [AdminCampaignsController, CampaignsController],
   providers: [CampaignsService],
+  exports: [CampaignsService],
 })
 export class CampaignsModule {}

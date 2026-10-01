@@ -1,10 +1,11 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { IsIn, IsInt, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { CurrentAdmin } from '../../../common/decorators/current-admin.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { AdminAuthGuard, AdminUser } from '../../../common/guards/admin-auth.guard';
 import { AdminLogsService } from '../admin-logs.service';
-import { AdminUsersService, USER_ACTIONS, UserAction } from '../admin-users.service';
+import { AdminUsersService, USER_ACTIONS, UserAction, UserSearch } from '../admin-users.service';
+import { DIRECT_LIMIT, LINKS } from '../../campaigns/campaigns.service';
 
 class ReasonDto {
   @IsString()
@@ -21,6 +22,19 @@ class ActionDto extends ReasonDto {
   @IsOptional()
   @IsInt()
   amount?: number;
+}
+
+/** Lengths and copy rules are checked by CampaignsService, with readable messages. */
+class NotifyDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(DIRECT_LIMIT)
+  @IsString({ each: true })
+  userIds: string[];
+
+  @IsString() @MaxLength(200) title: string;
+  @IsString() @MaxLength(1000) body: string;
+  @IsOptional() @IsIn([...LINKS, null]) link?: string | null;
 }
 
 class NoteDto {
@@ -40,9 +54,23 @@ export class AdminUsersController {
     private readonly serverLogs: AdminLogsService,
   ) {}
 
+  /** q, status, countries (IN,US), premium (premium|free), active, away, joined (days), minVersion, push (yes|no), sort (newest|oldest|seen), offset. */
   @Get()
-  search(@Query('q') q?: string, @Query('status') status?: string) {
-    return this.users.search(q, status);
+  search(@Query() query: UserSearch) {
+    return this.users.search(query);
+  }
+
+  /** Users per country, for the overview on the user list. */
+  @Get('countries')
+  countries() {
+    return this.users.countries();
+  }
+
+  /** A notification to chosen users (up to 100), sent now; counts as a direct message, outside the weekly limit. */
+  @Post('notify')
+  @HttpCode(200)
+  notify(@Body() body: NotifyDto, @CurrentAdmin() admin: AdminUser) {
+    return this.users.notify(body.userIds, body, admin);
   }
 
   @Get(':id')

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { LogList, type LogEntry } from '@/components/log-list';
+import { countryLabel, NotifyForm, type SentCampaign } from '@/components/notify';
 import { Badge, Button, Card, ErrorBox, formatDate, inputClass, useLoad, useReasonPrompt } from '@/components/ui';
 import { adminFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -37,6 +38,7 @@ interface UserDetail {
   notes: { id: string; text: string; createdAt: string; admin: string }[];
   history: { id: string; action: string; reason: string | null; at: string; admin: string | null }[];
   billing: Billing;
+  notifications: { source: 'campaign' | 'message' | 'campaign_test'; campaignId: string | null; title: string | null; body: string | null; sentAt: string; openedAt: string | null }[];
 }
 
 interface Billing {
@@ -226,6 +228,58 @@ function GrantDroplets({ balance, onGrant, onTake }: { balance: number; onGrant:
   );
 }
 
+const SOURCE_LABEL = { campaign: 'Campaign', message: 'Message', campaign_test: 'Test' } as const;
+
+/** Send this person a notification, and what they were sent before (and whether they opened it). */
+function Notifications({ user, onSent }: { user: UserDetail; onSent: () => void }) {
+  const [writing, setWriting] = useState(false);
+  const [sent, setSent] = useState<SentCampaign | null>(null);
+  const phones = user.devices.length;
+  return (
+    <Card className="lg:col-span-2">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h2 className="mr-auto font-medium">Notifications</h2>
+        <span className="text-xs text-slate-500">
+          {phones ? `🔔 Can get pushes on ${phones} phone${phones > 1 ? 's' : ''}` : 'No phone that gets pushes (notifications off, or the app is not installed)'}
+        </span>
+        {!writing && (
+          <Button variant="primary" disabled={!phones || user.status !== 'active'} onClick={() => setWriting(true)}>
+            Send a notification
+          </Button>
+        )}
+      </div>
+      {sent && !writing && (
+        <p className="mb-3 rounded-lg bg-green-50 p-2 text-sm text-green-800">{sent.sent ? 'Delivered to their phone.' : 'Not delivered: their phone no longer gets pushes.'}</p>
+      )}
+      {writing && (
+        <div className="mb-4 rounded-xl border border-slate-200 p-4">
+          <NotifyForm
+            target={{ kind: 'direct', userIds: [user.id], reachable: phones ? 1 : 0 }}
+            onCancel={() => setWriting(false)}
+            onSent={(c) => {
+              setSent(c);
+              setWriting(false);
+              onSent();
+            }}
+          />
+        </div>
+      )}
+      <ul className="divide-y divide-slate-100 text-sm">
+        {user.notifications.length === 0 && <li className="py-2 text-slate-500">No campaigns or messages sent to them yet.</li>}
+        {user.notifications.map((n, i) => (
+          <li key={i} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
+            <span className="w-36 shrink-0 text-xs text-slate-500 tabular-nums">{new Date(n.sentAt).toLocaleString()}</span>
+            <Badge tone={n.source === 'message' ? 'blue' : n.source === 'campaign' ? 'green' : 'slate'}>{SOURCE_LABEL[n.source]}</Badge>
+            <span className="text-slate-800">{n.title ?? '(deleted campaign)'}</span>
+            {n.body && <span className="min-w-0 flex-1 truncate text-slate-500">{n.body}</span>}
+            <span className="text-xs text-slate-500">{n.openedAt ? `opened ${new Date(n.openedAt).toLocaleString()}` : 'not opened'}</span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 const KINDS: { key: string; label: string }[] = [
   { key: 'water', label: 'Water' },
   { key: 'day', label: 'Days' },
@@ -233,6 +287,7 @@ const KINDS: { key: string; label: string }[] = [
   { key: 'buddy', label: 'Buddies' },
   { key: 'payment,billing', label: 'Payments' },
   { key: 'friends', label: 'Friends' },
+  { key: 'notification', label: 'Notifications' },
   { key: 'error', label: 'Errors' },
   { key: 'support,account', label: 'Support' },
 ];
@@ -245,6 +300,7 @@ const kindTone: Record<string, 'slate' | 'green' | 'amber' | 'red' | 'blue'> = {
   payment: 'green',
   billing: 'green',
   friends: 'slate',
+  notification: 'blue',
   error: 'red',
   support: 'amber',
   account: 'slate',
@@ -428,7 +484,7 @@ export default function UserDetailPage() {
               <h2 className="mb-2 font-medium">Profile</h2>
               <Row label="City">{revealed?.city ?? u.city ?? '—'}</Row>
               {revealed && <Row label="Firebase UID"><span className="font-mono text-xs">{revealed.firebaseUid}</span></Row>}
-              <Row label="Country">{u.country ?? '—'}</Row>
+              <Row label="Country">{countryLabel(u.country)}</Row>
               <Row label="Time zone">{u.tz}</Row>
               <Row label="Joined">{formatDate(u.createdAt)}</Row>
               <Row label="Last opened the app">{formatDate(u.lastSeenAt)}</Row>
@@ -522,6 +578,7 @@ export default function UserDetailPage() {
                 )}
               </div>
             </Card>
+            <Notifications user={u} onSent={async () => setData(await adminFetch<UserDetail>(`/users/${id}`))} />
             <Card>
               <h2 className="mb-3 font-medium">Support notes</h2>
               <form onSubmit={addNote} className="mb-3 flex gap-2">

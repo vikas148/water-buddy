@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { LINKS, MAX, PushPreview } from '@/components/notify';
 import { Badge, Button, Card, ErrorBox, Field, formatDate, inputClass, PageHeader, useLoad } from '@/components/ui';
 import { adminFetch } from '@/lib/api';
 
@@ -16,6 +17,7 @@ interface Audience {
 
 interface Campaign {
   id: string;
+  kind: 'campaign' | 'direct';
   title: string;
   body: string;
   link: string | null;
@@ -39,19 +41,7 @@ interface Estimate {
   weeklyLimit: number;
 }
 
-const LINKS: [string, string][] = [
-  ['home', 'Home (the pond)'],
-  ['shop', 'Shop'],
-  ['premium', 'Premium plans'],
-  ['collection', 'Collection'],
-  ['friends', 'Friends'],
-  ['stats', 'Stats'],
-  ['pet', 'Play with the buddy'],
-  ['more', 'More (settings)'],
-];
-
 const STATUS_TONE = { draft: 'slate', scheduled: 'blue', sending: 'amber', sent: 'green', canceled: 'red' } as const;
-const MAX = { title: 60, body: 180 };
 
 /** "In: IN, Free only, active in the last 7 days". */
 function describeAudience(a: Audience) {
@@ -64,23 +54,6 @@ function describeAudience(a: Audience) {
   if (a.joinedWithinDays) parts.push(`joined in the last ${a.joinedWithinDays} days`);
   if (a.minAppVersion) parts.push(`app version ${a.minAppVersion}+`);
   return parts.length ? parts.join(' · ') : 'Everyone';
-}
-
-/** How the push looks on an Android phone. */
-function PhonePreview({ title, body }: { title: string; body: string }) {
-  return (
-    <div className="rounded-2xl bg-slate-800 p-3">
-      <div className="rounded-xl bg-white p-3 shadow">
-        <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-          <span className="inline-block h-3.5 w-3.5 rounded-full bg-blue-500" />
-          Water Buddy · now
-        </div>
-        <p className="mt-1 text-sm font-semibold text-slate-900">{title || 'Title'}</p>
-        <p className="text-sm text-slate-700">{body || 'Your message'}</p>
-      </div>
-      <p className="mt-2 text-center text-[11px] text-slate-300">Shown as &quot;News and tips&quot;; quiet during their sleep hours</p>
-    </div>
-  );
 }
 
 const num = (v: string) => (v.trim() === '' ? undefined : Number(v));
@@ -194,7 +167,7 @@ function Editor({ start, onSaved, onCancel }: { start: Campaign | null; onSaved:
           </Field>
         </div>
         <div className="space-y-4">
-          <PhonePreview title={title} body={body} />
+          <PushPreview title={title} body={body} />
           <div className="rounded-xl bg-blue-50 p-4 text-sm text-blue-900">
             {estimate ? (
               <>
@@ -264,6 +237,7 @@ function CampaignCard({ c, onChange, onEdit }: { c: Campaign; onChange: () => vo
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-semibold text-slate-900">{c.title}</h3>
             <Badge tone={STATUS_TONE[c.status]}>{c.status === 'canceled' ? 'cancelled' : c.status}</Badge>
+            {c.kind === 'direct' && <Badge tone="blue">direct message</Badge>}
           </div>
           <p className="mt-0.5 text-sm text-slate-700">{c.body}</p>
           <p className="mt-1 text-xs text-slate-500">
@@ -379,7 +353,8 @@ function SendNow({ c, busy, onSend, onCancel }: { c: Campaign; busy: boolean; on
 }
 
 export default function CampaignsPage() {
-  const { data, error, reload } = useLoad(() => adminFetch<Campaign[]>('/campaigns'));
+  const [kind, setKind] = useState<'campaign' | 'direct'>('campaign');
+  const { data, error, reload } = useLoad(() => adminFetch<Campaign[]>(`/campaigns?kind=${kind}`), [kind]);
   const [editing, setEditing] = useState<Campaign | 'new' | null>(null);
   const sending = data?.some((c) => c.status === 'sending');
 
@@ -397,8 +372,21 @@ export default function CampaignsPage() {
         once and at most 2 campaigns a week. Phones show them under &quot;News and tips&quot; (people can turn that off) and quietly during
         their sleep hours.
       </PageHeader>
+      <div className="mb-4 flex gap-2">
+        <Button variant={kind === 'campaign' ? 'primary' : 'secondary'} onClick={() => setKind('campaign')}>
+          Campaigns
+        </Button>
+        <Button variant={kind === 'direct' ? 'primary' : 'secondary'} onClick={() => setKind('direct')}>
+          Direct messages
+        </Button>
+      </div>
+      {kind === 'direct' && (
+        <p className="mb-4 text-sm text-slate-600">
+          Messages sent from the Users page or a user&apos;s page to people you picked. They go out at once and don&apos;t count towards the weekly limit.
+        </p>
+      )}
       <ErrorBox error={error} />
-      {editing ? (
+      {kind === 'direct' ? null : editing ? (
         <Editor
           key={editing === 'new' ? 'new' : editing.id}
           start={editing === 'new' ? null : editing}
@@ -416,7 +404,12 @@ export default function CampaignsPage() {
         </div>
       )}
       {!data && !error && <p className="text-slate-500">Loading…</p>}
-      {data?.length === 0 && !editing && (
+      {data?.length === 0 && kind === 'direct' && (
+        <Card>
+          <p className="text-sm text-slate-600">No direct messages yet. Send one from the Users page (tick people) or from a user&apos;s page.</p>
+        </Card>
+      )}
+      {data?.length === 0 && kind === 'campaign' && !editing && (
         <Card>
           <p className="text-sm text-slate-600">
             No campaigns yet. Ideas: announce a new buddy, invite people to try Premium, or a gentle &quot;we miss you&quot; to people away for 14+ days.

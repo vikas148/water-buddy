@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AppConfigModule } from '../app-config/app-config.module';
 import { BillingModule } from '../billing/billing.module';
+import { CampaignsModule } from '../campaigns/campaigns.module';
 import { LogsModule } from '../logs/logs.module';
 import { UsersModule } from '../users/users.module';
 import { AdminBillingService } from './admin-billing.service';
@@ -28,7 +29,7 @@ import { DashboardService } from './dashboard.service';
  * Artwork lives in the art module.
  */
 @Module({
-  imports: [AppConfigModule, UsersModule, LogsModule, BillingModule],
+  imports: [AppConfigModule, UsersModule, LogsModule, BillingModule, CampaignsModule],
   controllers: [
     AdminMeController,
     AdminDashboardController,

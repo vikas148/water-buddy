@@ -178,10 +178,10 @@ describe('admin v1: flags, messages, config, users, admins (e2e)', () => {
       await db.query("UPDATE users SET name = 'Vikas' WHERE id = $1", [id]);
       await http().get('/admin/users').set(as('writer')).expect(403);
       const found = await http().get('/admin/users').query({ q: 'vik' }).set(as('helper')).expect(200);
-      expect(found.body).toHaveLength(1);
-      expect(found.body[0]).toMatchObject({ id, name: 'V****' });
-      expect((await http().get('/admin/users').query({ q: id }).set(as('helper')).expect(200)).body).toHaveLength(1);
-      expect((await http().get('/admin/users').query({ q: 'vikas' }).set(as('helper')).expect(200)).body[0].id).toBe(id); // firebase uid
+      expect(found.body.total).toBe(1);
+      expect(found.body.users[0]).toMatchObject({ id, name: 'V****' });
+      expect((await http().get('/admin/users').query({ q: id }).set(as('helper')).expect(200)).body.users).toHaveLength(1);
+      expect((await http().get('/admin/users').query({ q: 'vikas' }).set(as('helper')).expect(200)).body.users[0].id).toBe(id); // firebase uid
 
       await http().post(`/admin/users/${id}/reveal`).set(as('helper')).send({}).expect(400);
       const revealed = await http().post(`/admin/users/${id}/reveal`).set(as('helper')).send({ reason: 'ticket 42' }).expect(200);

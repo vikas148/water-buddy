@@ -19,9 +19,10 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
 
 /**
- * Campaign pushes from the admin panel (news, new buddies, tips), in their own "News and tips"
- * channel so people can turn just these off. Silent during the user's sleep hours. Tapping opens
- * waterbuddy://open/<screen>?c=<campaign>, which takes the app to that screen and counts the open.
+ * Pushes from the admin panel: campaigns (news, new buddies, tips) in a "News and tips" channel, and
+ * messages support sent to this person in "Messages from Water Buddy", so people can turn either off.
+ * Silent during the user's sleep hours. Tapping opens waterbuddy://open/<screen>?c=<campaign>, which
+ * takes the app to that screen and counts the open.
  */
 @Singleton
 class CampaignNotifier @Inject constructor(
@@ -30,16 +31,23 @@ class CampaignNotifier @Inject constructor(
 ) {
     private val manager = NotificationManagerCompat.from(context)
 
-    private fun ensureChannel() {
-        val channel = NotificationChannel(CHANNEL_ID, "News and tips", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "Now and then: new buddies, tips and news from Water Buddy"
+    private fun ensureChannel(direct: Boolean) {
+        val channel = if (direct) {
+            NotificationChannel(MESSAGES_CHANNEL, "Messages from Water Buddy", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "When the Water Buddy team writes to you, for example about your account or a purchase"
+            }
+        } else {
+            NotificationChannel(NEWS_CHANNEL, "News and tips", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Now and then: new buddies, tips and news from Water Buddy"
+            }
         }
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
-    suspend fun show(title: String, body: String, campaignId: String, link: String) {
+    /** [direct]: a message support sent to this person, rather than a campaign. */
+    suspend fun show(title: String, body: String, campaignId: String, link: String, direct: Boolean = false) {
         if (!manager.areNotificationsEnabled()) return
-        ensureChannel()
+        ensureChannel(direct)
         val uri = Uri.parse("waterbuddy://open/${Uri.encode(link)}?c=${Uri.encode(campaignId)}")
         val open = PendingIntent.getActivity(
             context,
@@ -49,20 +57,20 @@ class CampaignNotifier @Inject constructor(
         )
         val buddy = settings.activeBuddy.first().let { Buddy(it.slug, it.name) }
         val quiet = asleep()
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val notification = NotificationCompat.Builder(context, if (direct) MESSAGES_CHANNEL else NEWS_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_drop)
             .setLargeIcon(petBitmap(Mood.HAPPY, AVATAR_PX, buddy))
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+            .setCategory(if (direct) NotificationCompat.CATEGORY_MESSAGE else NotificationCompat.CATEGORY_RECOMMENDATION)
             .setPriority(if (quiet) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_DEFAULT)
             .setSilent(quiet)
             .setAutoCancel(true)
             .setContentIntent(open)
             .build()
         try {
-            manager.notify(NOTIFICATION_ID, notification)
+            manager.notify(if (direct) MESSAGE_NOTIFICATION_ID else NEWS_NOTIFICATION_ID, notification)
         } catch (_: SecurityException) {
             // Notifications turned off between the check and the post.
         }
@@ -76,9 +84,11 @@ class CampaignNotifier @Inject constructor(
     }
 
     private companion object {
-        const val CHANNEL_ID = "news"
-        // One at a time: a newer campaign replaces an unread older one.
-        const val NOTIFICATION_ID = 5
+        const val NEWS_CHANNEL = "news"
+        const val MESSAGES_CHANNEL = "messages"
+        // One of each at a time: a newer campaign replaces an unread older one.
+        const val NEWS_NOTIFICATION_ID = 5
+        const val MESSAGE_NOTIFICATION_ID = 6
         const val REQUEST_BASE = 5000
         const val AVATAR_PX = 192
     }
