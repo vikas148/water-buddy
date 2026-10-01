@@ -23,6 +23,8 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material3.Switch
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Notifications
@@ -147,6 +149,12 @@ class MoreViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setAppearance(value) }
     }
 
+    val soundEffects: StateFlow<Boolean> = settingsRepository.soundEffects.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    fun setSoundEffects(on: Boolean) {
+        viewModelScope.launch { settingsRepository.setSoundEffects(on) }
+    }
+
     /** The picked seasonal pond (the app shows it only while Premium is on). */
     val pondTheme: StateFlow<PondTheme> = settingsRepository.pondTheme
         .map { name -> PondTheme.entries.firstOrNull { it.name == name } ?: PondTheme.DEFAULT }
@@ -174,6 +182,7 @@ fun MoreScreen(
     val config by viewModel.config.collectAsStateWithLifecycle()
     val deletion by viewModel.deletion.collectAsStateWithLifecycle()
     val pondTheme by viewModel.pondTheme.collectAsStateWithLifecycle()
+    val sounds by viewModel.soundEffects.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Start over at onboarding in a fresh task once everything is gone.
     LaunchedEffect(deletion) {
@@ -224,6 +233,16 @@ fun MoreScreen(
             })
             Divider()
             SettingRow(Icons.Rounded.Pets, Color(0xFF8E6BD8), "Play with ${LocalBuddy.current.name}", "", onOpenPet)
+            Divider()
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                IconBadge(Icons.Rounded.MusicNote, WaterColors.Sun)
+                Text("Sound effects", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Switch(checked = sounds, onCheckedChange = viewModel::setSoundEffects)
+            }
         }
 
         FrostedCard(Modifier.fillMaxWidth()) {

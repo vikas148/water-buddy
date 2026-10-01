@@ -43,6 +43,9 @@ class MainViewModel @Inject constructor(
     /** Flags and settings from the admin panel (built-in values until fetched). */
     val config: StateFlow<RemoteConfig> = configRepository.config
 
+    /** Buddy sound effects on or off (More → Sound effects). */
+    val soundEffects: StateFlow<Boolean> = settings.soundEffects.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
     /** The seasonal pond picked in More; only shown while Premium is on. */
     val pondTheme: StateFlow<PondTheme> = combine(settings.pondTheme, configRepository.config) { name, config ->
         if (!config.premium.active) PondTheme.DEFAULT

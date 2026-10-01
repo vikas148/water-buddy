@@ -22,7 +22,7 @@ enum class OverlayMode { ALWAYS_PEEK, REMINDER_ONLY, OFF }
 enum class PeekEdge { LEFT, RIGHT, BOTTOM }
 
 /** Size of the peeking pet, from subtle to extra cute. */
-enum class PeekSize(val petDp: Int) { SMALL(44), MEDIUM(56), LARGE(72) }
+enum class PeekSize(val petDp: Int) { SMALL(56), MEDIUM(72), LARGE(96) }
 enum class Appearance { SYSTEM, LIGHT, DARK }
 
 /** Water drunk on one hydration day, against that day's goal. */

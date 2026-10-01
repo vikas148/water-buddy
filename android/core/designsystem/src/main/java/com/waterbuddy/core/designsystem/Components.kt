@@ -1,7 +1,13 @@
 package com.waterbuddy.core.designsystem
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -30,6 +36,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,7 +55,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** The big blue gradient pill used for the main action on every screen. */
+/**
+ * The main action on every screen: a chunky button standing on a darker lip, that presses down
+ * onto it when touched (with a little buzz).
+ */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -56,27 +68,35 @@ fun PrimaryButton(
     trailingIcon: ImageVector? = null,
     enabled: Boolean = true,
 ) {
-    val shape = CircleShape
-    Box(
-        modifier
-            .height(58.dp)
-            .shadow(if (enabled) 10.dp else 0.dp, shape, ambientColor = WaterColors.Blue, spotColor = WaterColors.Blue)
-            .clip(shape)
-            .background(
-                if (enabled) {
-                    Brush.horizontalGradient(listOf(WaterColors.BlueLight, WaterColors.Blue, WaterColors.BlueDeep))
-                } else {
-                    Brush.horizontalGradient(listOf(Color(0xFFB9C6DC), Color(0xFFB9C6DC)))
-                },
-            )
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            leadingIcon?.let { Icon(it, contentDescription = null, tint = Color.White) }
-            Text(text, style = MaterialTheme.typography.titleMedium, color = Color.White)
-            trailingIcon?.let { Icon(it, contentDescription = null, tint = Color.White) }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val haptics = LocalHapticFeedback.current
+    val lip = 5.dp
+    val push by animateDpAsState(if (pressed && enabled) lip else 0.dp, tween(60), label = "press")
+    val shape = RoundedCornerShape(20.dp)
+    val face = if (enabled) WaterColors.Blue else Color(0xFFB9C6DC)
+    val under = if (enabled) WaterColors.BlueDeep else Color(0xFF9DABC2)
+    Box(modifier.height(58.dp + lip)) {
+        Box(Modifier.fillMaxWidth().height(58.dp).offset(y = lip).clip(shape).background(under))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(58.dp)
+                .offset(y = push)
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(if (enabled) WaterColors.BlueLight else face, face)))
+                .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                leadingIcon?.let { Icon(it, contentDescription = null, tint = Color.White) }
+                Text(text, style = MaterialTheme.typography.titleMedium, color = Color.White)
+                trailingIcon?.let { Icon(it, contentDescription = null, tint = Color.White) }
+            }
         }
     }
 }
@@ -225,7 +245,8 @@ fun ProgressRing(
     stroke: Dp = 16.dp,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val animated by animateFloatAsState(progress.coerceIn(0f, 1f), tween(700), label = "ring")
+    // Springs forward with a little overshoot when a glass is logged.
+    val animated by animateFloatAsState(progress.coerceIn(0f, 1f), spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow), label = "ring")
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val px = stroke.toPx()
@@ -240,7 +261,7 @@ fun ProgressRing(
             drawArc(
                 Brush.sweepGradient(listOf(WaterColors.BlueLight, WaterColors.Blue, WaterColors.BlueDeep, WaterColors.BlueLight)),
                 startAngle = -90f,
-                sweepAngle = 360f * animated,
+                sweepAngle = 360f * animated.coerceIn(0f, 1f),
                 useCenter = false,
                 topLeft = Offset(inset, inset),
                 size = arcSize,

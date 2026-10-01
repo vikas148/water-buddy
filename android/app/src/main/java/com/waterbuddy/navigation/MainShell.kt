@@ -1,5 +1,6 @@
 package com.waterbuddy.navigation
 
+import com.waterbuddy.core.designsystem.SceneTime
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -133,7 +134,7 @@ fun MainShell(
 @Composable
 private fun ComingSoon(title: String, body: String, icon: ImageVector) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        PondScene(Modifier.fillMaxWidth().height(360.dp), waterTop = 0.72f)
+        PondScene(Modifier.fillMaxWidth().height(360.dp), time = SceneTime.DAY)
         Column(
             Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

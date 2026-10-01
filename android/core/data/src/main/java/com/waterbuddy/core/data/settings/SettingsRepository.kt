@@ -2,6 +2,7 @@ package com.waterbuddy.core.data.settings
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -95,6 +96,13 @@ class SettingsRepository @Inject constructor(
         store.edit { it[POND_THEME] = name }
     }
 
+    /** Buddy sound effects (boing, gulp, giggle); on unless turned off in More. */
+    val soundEffects: Flow<Boolean> = store.data.map { it[SOUND_EFFECTS] ?: true }
+
+    suspend fun setSoundEffects(on: Boolean) {
+        store.edit { it[SOUND_EFFECTS] = on }
+    }
+
     /** The name friends see; null until the user picks one in Friends. */
     val displayName: Flow<String?> = store.data.map { it[DISPLAY_NAME] }
 
@@ -185,6 +193,7 @@ class SettingsRepository @Inject constructor(
         val NEXT_REMINDER = longPreferencesKey("next_reminder_at")
         val DISPLAY_NAME = stringPreferencesKey("display_name")
         val POND_THEME = stringPreferencesKey("pond_theme")
+        val SOUND_EFFECTS = booleanPreferencesKey("sound_effects")
         val SENT_PROFILE = stringPreferencesKey("sent_profile")
         val SENT_PUSH_TOKEN = stringPreferencesKey("sent_push_token")
         val BUDDY_SLUG = stringPreferencesKey("buddy_slug")

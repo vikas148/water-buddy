@@ -1,53 +1,38 @@
 package com.waterbuddy.feature.pet
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import android.provider.Settings
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.waterbuddy.core.designsystem.Sfx
 import com.waterbuddy.core.model.Buddy
 import com.waterbuddy.core.model.Mood
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlinx.coroutines.launch
-
-private val DropBlue = Color(0xFF4FB3E8)
-private val HeartPink = Color(0xFFFF6F91)
+import kotlin.math.hypot
+import kotlin.math.min
 
 /**
  * A one-off reaction on top of the mood; a new [id] plays it again. The kinds match the
@@ -57,14 +42,22 @@ data class PetReaction(val kind: Kind, val id: Long = System.nanoTime()) {
     enum class Kind(val trigger: String) { TAP("tap"), PET("pet"), DRINK("drink"), PLAY("play") }
 }
 
+/** The buddy living in the pond; screens and the overlay provide it from the collection. */
+val LocalBuddy = staticCompositionLocalOf { Buddy.OLLI }
+
+private fun nowMs() = System.nanoTime() / 1_000_000
+
 /**
- * The buddy in the pond (Olli unless another one was chosen in the collection). Plays the
- * artist's Rive file when one has been published (see [LocalBuddyRive]), otherwise the buddy
- * drawn in code, which breathes, blinks and changes expression with [mood].
+ * The buddy (Olli unless another one was chosen in the collection). Plays the artist's Rive
+ * file when one has been published (see [LocalBuddyRive]), otherwise the buddy drawn in code,
+ * which breathes, blinks, glances around and acts out [mood].
  *
- * [animated] = false draws a still pose with no running animation, for surfaces that stay
- * on screen for hours (the edge overlay) where a constant 60 fps loop would cost battery.
- * A [reaction] still plays there, and stops when it's done.
+ * [interactive] lets people play with it: tap the head to bounce, the belly to tickle, hold
+ * then let go to launch, stroke to pet, tap fast to make it dizzy. [onPoke] tells the screen
+ * which move that started. [state] lets a screen override the emotion or play moves.
+ *
+ * [animated] = false draws a still pose (for surfaces that stay on screen for hours, like the
+ * edge overlay); reactions and moves still play there, and stop when they're done.
  */
 @Composable
 fun PetView(
@@ -74,121 +67,129 @@ fun PetView(
     animated: Boolean = true,
     reaction: PetReaction? = null,
     buddy: Buddy = LocalBuddy.current,
+    state: PetState? = null,
+    interactive: Boolean = false,
+    onPoke: ((Move) -> Unit)? = null,
 ) {
     val rive = LocalBuddyRive.current(buddy.slug)
     var riveFailed by remember(rive) { mutableStateOf(false) }
     if (rive != null && isRiveReady && !riveFailed) {
         RivePet(rive, mood, buddy, modifier, size, animated, reaction, onFailed = { riveFailed = true })
-    } else {
-        Reacting(reaction, modifier.size(size)) { inner ->
-            if (animated) AnimatedPet(mood, buddy, inner, size) else Canvas(inner.size(size)) { drawBuddy(buddy, mood, blink = 1f) }
-        }
+        return
     }
-}
+    val pet = state ?: remember { PetState() }
+    val species = remember(buddy.slug, buddy.grownUp) { speciesFor(buddy) }
+    val motion = pet.motion
+    val context = LocalContext.current
+    val reduced = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    motion.pitch = species.pitch
+    motion.amp = if (reduced) 0.35f else 1f
 
-/** The buddy living in the pond; screens and the overlay provide it from the collection. */
-val LocalBuddy = staticCompositionLocalOf { Buddy.OLLI }
-
-/** Squish on every reaction; hearts when petted, a splash of drops after a drink. */
-@Composable
-private fun Reacting(reaction: PetReaction?, modifier: Modifier, pet: @Composable (Modifier) -> Unit) {
-    val squish = remember { Animatable(1f) }
-    val particles = remember { Animatable(1f) }
     LaunchedEffect(reaction) {
-        if (reaction == null) return@LaunchedEffect
-        launch {
-            squish.animateTo(0.88f, tween(90))
-            squish.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+        when (reaction?.kind) {
+            PetReaction.Kind.TAP -> pet.play(Move.BOING)
+            PetReaction.Kind.DRINK -> pet.play(Move.DRINK)
+            PetReaction.Kind.PLAY -> pet.play(Move.DANCE)
+            PetReaction.Kind.PET -> { motion.petUntil = nowMs() + 1500; motion.spawn(FxKind.HEART, 3); Sfx.play("purr"); pet.touched() }
+            null -> Unit
         }
-        particles.snapTo(0f)
-        particles.animateTo(1f, tween(1100))
     }
-    val heart = rememberVectorPainter(Icons.Rounded.Favorite)
-    Box(modifier) {
-        pet(
-            Modifier.graphicsLayer {
-                scaleX = 2f - squish.value
-                scaleY = squish.value
-                transformOrigin = TransformOrigin(0.5f, 1f)
-            },
-        )
-        val kind = reaction?.kind
-        if (particles.value < 1f && (kind == PetReaction.Kind.PET || kind == PetReaction.Kind.DRINK)) {
-            Canvas(Modifier.matchParentSize()) {
-                val t = particles.value
-                val alpha = 1f - t
-                if (kind == PetReaction.Kind.PET) {
-                    val s = this.size.minDimension * (0.16f + 0.08f * t)
-                    listOf(-0.28f to 0f, 0.26f to 0.25f, 0f to 0.5f).forEach { (dx, delay) ->
-                        val p = ((t - delay * 0.4f) / 0.8f).coerceIn(0f, 1f)
-                        if (p <= 0f) return@forEach
-                        translate(
-                            left = this.size.width * (0.5f + dx) - s / 2,
-                            top = this.size.height * (0.45f - 0.45f * p) - s / 2,
-                        ) {
-                            with(heart) { draw(Size(s, s), alpha = alpha, colorFilter = ColorFilter.tint(HeartPink)) }
-                        }
+    val emotion = pet.emotion ?: mood.toEmotion()
+    val currentEmotion by rememberUpdatedState(emotion)
+    val poke by rememberUpdatedState(onPoke)
+    var frame by remember { mutableLongStateOf(nowMs()) }
+    val version = pet.version
+    LaunchedEffect(animated, version) {
+        while (true) {
+            withFrameMillis { frame = nowMs() }
+            if (!animated && !motion.busy(frame)) break
+        }
+    }
+    val haptics = LocalHapticFeedback.current
+
+    val play = if (!interactive) Modifier else Modifier
+        .semantics { onClick("Play with ${buddy.name}") { pet.play(Move.BOING); poke?.invoke(Move.BOING); true } }
+        .pointerInput(species) {
+            val taps = ArrayDeque<Long>()
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val box = this.size
+                val k = min(box.width, box.height) / 200f
+                fun scene(o: Offset): Pair<Float, Float> = ((o.x - (box.width - 200f * k) / 2f) / k) to ((o.y - (box.height - 200f * k) / 2f) / k)
+                val start = nowMs()
+                var last = down.position
+                var moved = 0f
+                var stroke = 0f
+                var holding = false
+                val slop = viewConfiguration.touchSlop
+                motion.touch = scene(down.position); motion.touchUntil = start + 1500
+                pet.touched()
+                while (true) {
+                    val event = if (!holding && moved < slop) {
+                        withTimeoutOrNull(maxOf(1L, 260L - (nowMs() - start))) { awaitPointerEvent() }
+                    } else awaitPointerEvent()
+                    if (event == null) {
+                        // Pressed and held still: squish.
+                        holding = true
+                        motion.holding = true; motion.holdStart = nowMs()
+                        Sfx.play("squeak", motion.pitch)
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        pet.touched()
+                        continue
                     }
-                } else {
-                    val r = this.size.minDimension * 0.035f
-                    for (i in 0 until 7) {
-                        val angle = Math.toRadians(200.0 + i * 140.0 / 6)
-                        val dist = this.size.minDimension * (0.2f + 0.3f * t)
-                        val c = Offset(
-                            center.x + (cos(angle) * dist).toFloat(),
-                            this.size.height * 0.75f + (sin(angle) * dist).toFloat() + this.size.height * 0.4f * t * t,
-                        )
-                        drawCircle(DropBlue.copy(alpha = alpha), radius = r, center = c)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) break
+                    val dx = change.position.x - last.x
+                    val d = hypot(dx, change.position.y - last.y)
+                    moved += d; last = change.position
+                    motion.touch = scene(change.position); motion.touchUntil = nowMs() + 1500
+                    if (moved > slop && !holding) {
+                        // Stroking: lean into the hand, a heart for every finger-width.
+                        motion.petUntil = nowMs() + 450
+                        motion.lean = (motion.lean + dx / k * 0.12f).coerceIn(-9f, 9f)
+                        stroke += d / k
+                        if (stroke > 70f) { stroke = 0f; motion.spawn(FxKind.HEART); Sfx.play("purr"); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                        pet.touched()
                     }
+                    change.consume()
+                }
+                val now = nowMs()
+                if (holding) {
+                    motion.launchPower = min(1f, (now - motion.holdStart) / 700f)
+                    motion.holding = false
+                    pet.play(Move.LAUNCH)
+                    poke?.invoke(Move.LAUNCH)
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                } else if (moved < slop) {
+                    taps.addLast(now)
+                    while (taps.isNotEmpty() && now - taps.first() > 1600) taps.removeFirst()
+                    val (_, y) = scene(down.position)
+                    val move = when {
+                        taps.size >= 5 -> { taps.clear(); Move.DIZZY }
+                        currentEmotion == Emotion.SLEEPY && motion.action == null -> Move.SURPRISE
+                        y - motion.lastY >= 100f -> Move.GIGGLE
+                        else -> Move.BOING
+                    }
+                    pet.play(move)
+                    poke?.invoke(move)
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun AnimatedPet(mood: Mood, buddy: Buddy, modifier: Modifier, size: Dp) {
-    val motion = rememberInfiniteTransition(label = "pet")
-    val breathe by motion.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(if (mood == Mood.SLEEPY) 2600 else 1600), RepeatMode.Reverse),
-        label = "breathe",
-    )
-    // Eyes stay open most of the time and close briefly every ~4 s.
-    val blink by motion.animateFloat(
-        initialValue = 1f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            keyframes {
-                durationMillis = 4200
-                1f at 0
-                1f at 3900
-                0.1f at 4000
-                1f at 4150
-            },
-        ),
-        label = "blink",
-    )
-    val bounce by motion.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(500, easing = LinearEasing), RepeatMode.Reverse),
-        label = "bounce",
-    )
-
-    Canvas(modifier.size(size)) {
-        val hop = if (mood == Mood.CELEBRATING) -bounce * this.size.height * 0.06f else 0f
-        val stretch = 1f + breathe * 0.03f
+    Canvas(modifier.size(size).then(play).graphicsLayer()) {
+        val now = frame
+        val pose = motion.update(now, emotion, species, still = !animated)
+        val k = min(this.size.width, this.size.height) / 200f
         withTransform({
-            translate(top = hop)
-            scale(1f / stretch, stretch, pivot = Offset(center.x, this@Canvas.size.height))
+            translate((this@Canvas.size.width - 200f * k) / 2f, (this@Canvas.size.height - 200f * k) / 2f)
+            scale(k, k, Offset.Zero)
         }) {
-            drawBuddy(buddy, mood, blink)
+            drawBuddy(species, pose)
+            drawParticles(motion.particles)
         }
     }
 }
-
 
 @Preview
 @Composable

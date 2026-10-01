@@ -1,5 +1,6 @@
 package com.waterbuddy.feature.pet
 
+import com.waterbuddy.core.designsystem.SceneTime
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -156,7 +157,7 @@ fun CollectionScreen(onOpenPremium: () -> Unit, viewModel: CollectionViewModel =
     fun grownUp(p: PetDto) = p.evolvesAtStreak == null || best >= p.evolvesAtStreak!!
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        PondScene(Modifier.fillMaxWidth().height(260.dp), waterTop = 0.72f)
+        PondScene(Modifier.fillMaxWidth().height(260.dp), time = SceneTime.DAY)
         PullToRefreshBox(isRefreshing = loading, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
@@ -348,7 +349,7 @@ private fun BuddySheet(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        PetView(Mood.HAPPY, size = 128.dp, buddy = Buddy(pet.slug, pet.name, grownUp = shownGrown))
+        PetView(Mood.HAPPY, size = 150.dp, buddy = Buddy(pet.slug, pet.name, grownUp = shownGrown), interactive = true)
         Text(displayName(pet, shownGrown), style = MaterialTheme.typography.headlineSmall)
         Text(pet.description, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
         pet.evolvesAtStreak?.let { days ->

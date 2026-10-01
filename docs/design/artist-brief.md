@@ -2,7 +2,13 @@
 
 Water Buddy is an Android app that reminds people to drink water. The user looks after **Olli**, a baby otter who lives in a pond. The pond fills up as they drink, and Olli's mood follows their day. Olli is the product. People should want to open the app just to see Olli.
 
-Style reference: [app-screens-mockup.png](app-screens-mockup.png) and [overlay-mockup.png](overlay-mockup.png). Match the look: soft, fluffy, warm brown fur, cream belly and muzzle, big shiny eyes, rosy cheeks, holding a small blue fish plush. Painterly and friendly, never realistic or scary.
+**Style (updated October 2026).** Characters are bold and flat, in the spirit of Duolingo: one simple chunky body shape, flat colours with a single darker shade shape and a soft highlight, huge shiny eyes with a white catchlight, rosy cheeks, no outlines. Motion is springy: squash and stretch on every hop, a little anticipation before big moves, overshoot then settle, expressions that switch instantly. The app already draws every buddy and animation this way in code (`android/feature/pet/BuddyArt.kt` and `BuddyMotion.kt`); install a debug build and open More → Play with Olli to see every emotion and move as a reference, and match its shapes, colours and timing.
+
+**Backgrounds** are the opposite: painted and semi-realistic (soft light, hazy mountains, a pond that mirrors the land, grass in the wind), drawn in code today by `PondPainter.kt`. Flat characters stand on top of them.
+
+Older references, for Olli's personality only: [app-screens-mockup.png](app-screens-mockup.png) and [overlay-mockup.png](overlay-mockup.png). Never realistic or scary characters.
+
+**Emotions the app uses** (each needs an idle loop): happy, excited (star eyes, hopping), in love (heart eyes), laughing, surprised, shy (blushing, looking away), silly (wink, tongue out), curious (head tilt, one brow up), proud, thirsty (holding an empty glass), sleepy, dizzy (spiral eyes, stars circling), tired, full. **Moves:** boing (tap), giggle (belly tap), wave, dance, yawn, look around, drink, celebrate (jump and spin), squish and launch (press and hold), being stroked (leans in, hearts).
 
 ## Rules for every pose
 

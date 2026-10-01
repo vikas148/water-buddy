@@ -1,5 +1,6 @@
 package com.waterbuddy.feature.billing
 
+import com.waterbuddy.core.designsystem.SceneTime
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -153,7 +154,7 @@ fun PaywallScreen(onBack: () -> Unit, viewModel: PaywallViewModel = hiltViewMode
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // A peek at one of the seasonal ponds, drawn (the user's own pond art is for their theme).
         CompositionLocalProvider(LocalPondLayers provides null) {
-            PondScene(Modifier.fillMaxWidth().height(300.dp), waterTop = 0.74f, theme = PondTheme.BLOSSOM, decor = emptySet())
+            PondScene(Modifier.fillMaxWidth().height(300.dp), level = 0.85f, time = SceneTime.DAY, theme = PondTheme.BLOSSOM, decor = emptySet())
         }
         Column(
             Modifier

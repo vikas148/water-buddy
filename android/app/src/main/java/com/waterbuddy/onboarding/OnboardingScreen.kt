@@ -1,5 +1,6 @@
 package com.waterbuddy.onboarding
 
+import com.waterbuddy.core.designsystem.SceneTime
 import android.Manifest
 import android.os.Build
 import androidx.activity.ComponentActivity
@@ -125,7 +126,7 @@ fun OnboardingScreen(onDone: () -> Unit, viewModel: OnboardingViewModel = hiltVi
 @Composable
 private fun Splash(onStart: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
-        PondScene(Modifier.fillMaxSize(), waterTop = 0.70f)
+        PondScene(Modifier.fillMaxSize(), level = 0.8f, time = SceneTime.DAY)
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -167,7 +168,7 @@ private fun IntroPage(
     features: List<Triple<ImageVector, String, Color>> = emptyList(),
 ) {
     Box(Modifier.fillMaxSize()) {
-        PondScene(Modifier.fillMaxSize(), waterTop = 0.66f)
+        PondScene(Modifier.fillMaxSize(), level = 0.75f, time = SceneTime.DAY)
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

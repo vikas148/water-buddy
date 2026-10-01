@@ -1,5 +1,6 @@
 package com.waterbuddy.feature.social
 
+import com.waterbuddy.core.designsystem.SceneTime
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -211,7 +212,7 @@ fun FriendsScreen(inviteCode: String? = null, onInviteHandled: () -> Unit = {}, 
     }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        PondScene(Modifier.fillMaxWidth().height(260.dp), waterTop = 0.7f)
+        PondScene(Modifier.fillMaxWidth().height(260.dp), time = SceneTime.DAY)
         PullToRefreshBox(isRefreshing = loading, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 Modifier.fillMaxSize().statusBarsPadding(),
@@ -404,7 +405,7 @@ private fun SharedPondSheet(friendName: String, pond: SharedPondDto?) {
         )
         Box(Modifier.fillMaxWidth().height(240.dp).padding(horizontal = 16.dp).clip(RoundedCornerShape(24.dp))) {
             val level = (pond?.level ?: 0) / 100f
-            PondScene(Modifier.fillMaxSize(), waterTop = 0.9f - 0.4f * level)
+            PondScene(Modifier.fillMaxSize(), level = level)
             if (pond != null) {
                 Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                     // This phone knows whether its own buddy has grown up yet; the server doesn't.

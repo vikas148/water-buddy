@@ -1,7 +1,8 @@
 package com.waterbuddy.feature.today
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -11,89 +12,120 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.waterbuddy.core.designsystem.PrimaryButton
+import com.waterbuddy.core.designsystem.Sfx
 import com.waterbuddy.core.designsystem.WaterColors
 import com.waterbuddy.core.model.Mood
 import com.waterbuddy.feature.pet.PetView
 import kotlin.math.cos
-import kotlin.math.sin
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlin.math.min
+import kotlin.random.Random
 
-/** Full-screen "Yay! +250 ml logged!" moment after logging a glass. Tap or wait to dismiss. */
+private class Confetto(var x: Float, var y: Float, var vx: Float, var vy: Float, val w: Float, val h: Float, var rot: Float, val vr: Float, val color: Color, var wobble: Float)
+
+private val CONFETTI_COLORS = listOf(Color(0xFF2F7BF5), Color(0xFFFFC83D), Color(0xFFFF6F91), Color(0xFF4CB782), Color(0xFF8E6BD8), Color(0xFF3AAEF2))
+
+/** The daily goal was just reached: confetti, a bouncing card and a celebrating buddy. */
 @Composable
-fun DrinkCelebration(amountMl: Int, onDismiss: () -> Unit) {
-    val appear = remember { Animatable(0f) }
-    val splash = remember { Animatable(0f) }
+fun GoalCelebration(totalMl: Int, buddyName: String, onDismiss: () -> Unit) {
+    val card = remember { Animatable(0f) }
+    val shade = remember { Animatable(0f) }
+    var frame by remember { mutableLongStateOf(0L) }
+    val confetti = remember {
+        val r = Random(System.nanoTime())
+        List(150) { i ->
+            Confetto(0.5f + (r.nextFloat() - 0.5f) * 0.08f, 0.45f, (r.nextFloat() - 0.5f) * 1.1f, -0.7f - r.nextFloat() * 0.9f, 6f + r.nextFloat() * 6f, 9f + r.nextFloat() * 8f,
+                r.nextFloat() * 6.28f, (r.nextFloat() - 0.5f) * 16f, CONFETTI_COLORS[i % CONFETTI_COLORS.size], r.nextFloat() * 6.28f)
+        }
+    }
     LaunchedEffect(Unit) {
-        launch { appear.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) }
-        launch { splash.animateTo(1f, tween(1100)) }
-        delay(1700)
-        appear.animateTo(0f, tween(250))
-        onDismiss()
+        Sfx.play("fanfare")
+        shade.animateTo(1f, tween(250))
+        card.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow))
+    }
+    LaunchedEffect(Unit) {
+        var last = 0L
+        val start = withFrameMillis { it }
+        while (true) {
+            withFrameMillis { ms ->
+                val dt = if (last == 0L) 0f else min(0.05f, (ms - last) / 1000f)
+                last = ms
+                for (c in confetti) {
+                    c.vy = min(c.vy + 1.6f * dt, 0.42f); c.vx *= 1f - 0.8f * dt
+                    c.x += c.vx * dt; c.y += c.vy * dt; c.rot += c.vr * dt; c.wobble += dt * 9f
+                }
+                frame = ms
+            }
+            if (frame - start > 4500) break
+        }
     }
     Box(
         Modifier
             .fillMaxSize()
-            .alpha(appear.value)
-            .background(Brush.verticalGradient(listOf(Color(0xFAE3F4FF), Color(0xFCCBEBFF), Color(0xFAFFFFFF))))
+            .background(Color(0xFF0A1428).copy(alpha = 0.35f * shade.value))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
             .semantics { liveRegion = LiveRegionMode.Polite },
-        contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.fillMaxSize()) { drawSplash(splash.value) }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                "Yay!",
-                style = MaterialTheme.typography.displayLarge.merge(
-                    TextStyle(brush = Brush.verticalGradient(listOf(Color(0xFFFF8FB1), WaterColors.Heart)), shadow = Shadow(Color.White, blurRadius = 16f)),
-                ),
-                modifier = Modifier.scale(0.6f + 0.4f * appear.value),
-            )
-            Text(
-                "+$amountMl ml\nlogged!",
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.headlineLarge.merge(TextStyle(shadow = Shadow(Color.White, blurRadius = 12f))),
-                color = WaterColors.BlueDeep,
-            )
-            PetView(Mood.CELEBRATING, size = 220.dp)
+        Canvas(Modifier.fillMaxSize()) {
+            frame // redraw every frame
+            for (c in confetti) {
+                if (c.y > 1.1f) continue
+                val center = Offset(c.x * size.width, c.y * size.height)
+                rotate(Math.toDegrees(c.rot.toDouble()).toFloat(), center) {
+                    val h = c.h * kotlin.math.abs(cos(c.wobble))
+                    drawRect(c.color, topLeft = Offset(center.x - c.w / 2, center.y - h / 2), size = Size(c.w, h))
+                }
+            }
         }
-    }
-}
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSplash(t: Float) {
-    val center = Offset(size.width / 2, size.height * 0.62f)
-    val count = 14
-    for (i in 0 until count) {
-        val angle = (i.toFloat() / count) * 2 * Math.PI.toFloat() + 0.3f
-        val distance = size.width * 0.45f * t
-        // Drops fly out, then fall a little under gravity.
-        val x = center.x + cos(angle) * distance
-        val y = center.y - sin(angle).coerceAtLeast(-0.2f) * distance + size.height * 0.25f * t * t
-        val r = size.width * (0.018f + (i % 3) * 0.006f) * (1f - t * 0.5f)
-        drawOval(
-            WaterColors.Water.copy(alpha = (1f - t).coerceIn(0f, 1f)),
-            topLeft = Offset(x - r * 0.8f, y - r),
-            size = Size(r * 1.6f, r * 2f),
-        )
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .offset(y = (420 * (1f - card.value)).dp)
+                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+                .background(Color.White)
+                .navigationBarsPadding()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("DAILY GOAL", style = MaterialTheme.typography.labelMedium, color = Color(0xFF3E9F6E))
+            Text("Goal reached!", style = MaterialTheme.typography.headlineLarge, color = WaterColors.Blue, modifier = Modifier.scale(0.8f + 0.2f * card.value))
+            Text(
+                "You drank ${liters(totalMl)} today. $buddyName is over the moon.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = WaterColors.Navy.copy(alpha = 0.8f),
+                textAlign = TextAlign.Center,
+            )
+            PetView(Mood.CELEBRATING, size = 170.dp)
+            PrimaryButton("Keep going", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+        }
     }
 }

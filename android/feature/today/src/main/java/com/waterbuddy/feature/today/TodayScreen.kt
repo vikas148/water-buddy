@@ -1,5 +1,16 @@
 package com.waterbuddy.feature.today
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalDensity
+import com.waterbuddy.core.designsystem.SceneTime
+import com.waterbuddy.core.designsystem.Sfx
+import com.waterbuddy.core.designsystem.pondBankTop
+import com.waterbuddy.core.designsystem.rememberSceneTime
+import com.waterbuddy.feature.pet.Move
+import com.waterbuddy.feature.pet.PetState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -106,12 +117,25 @@ fun TodayScreen(
     val buddyName = LocalBuddy.current.name
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var celebrating by remember { mutableStateOf<DrinkLog?>(null) }
+    val pet = remember { PetState() }
+    // Bumped on every logged glass, so the "+250 ml" label floats up again.
+    var splash by remember { mutableStateOf<DrinkLog?>(null) }
+    var goalParty by remember { mutableStateOf(false) }
+    var lastTotal by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
-                is TodayEvent.Logged -> celebrating = event.log
+                is TodayEvent.Logged -> {
+                    // The buddy drinks along while the pond fills up.
+                    pet.play(Move.DRINK)
+                    splash = event.log
+                    launch {
+                        snackbar.currentSnackbarData?.dismiss()
+                        val result = snackbar.showSnackbar("+${event.log.amountMl} ml logged. $buddyName says thanks 💙", actionLabel = "Undo", duration = SnackbarDuration.Short)
+                        if (result == SnackbarResult.ActionPerformed) viewModel.remove(event.log)
+                    }
+                }
                 is TodayEvent.ReminderMoved -> launch {
                     snackbar.currentSnackbarData?.dismiss()
                     snackbar.showSnackbar(event.at?.let { "Next reminder ${formatReminder(it)}" } ?: "No more reminders today")
@@ -124,6 +148,15 @@ fun TodayScreen(
     if (current == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
+    }
+    // Crossing the goal (not opening the app after it) throws a party.
+    LaunchedEffect(current.totalMl, current.goalMl) {
+        val before = lastTotal
+        if (before != null && before < current.goalMl && current.totalMl >= current.goalMl) {
+            goalParty = true
+            pet.play(Move.CELEBRATE)
+        }
+        lastTotal = current.totalMl
     }
 
     val onRemove: (DrinkLog) -> Unit = { log ->
@@ -147,18 +180,11 @@ fun TodayScreen(
             onPet = onOpenPet,
             onBell = onOpenReminders,
             onRemove = onRemove,
+            pet = pet,
+            splash = splash,
         )
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(8.dp))
-        celebrating?.let { log ->
-            DrinkCelebration(log.amountMl, onDismiss = {
-                celebrating = null
-                scope.launch {
-                    snackbar.currentSnackbarData?.dismiss()
-                    val result = snackbar.showSnackbar("You're amazing! $buddyName is so happy 💙", actionLabel = "Undo", duration = SnackbarDuration.Short)
-                    if (result == SnackbarResult.ActionPerformed) viewModel.remove(log)
-                }
-            })
-        }
+        if (goalParty) GoalCelebration(current.totalMl, buddyName, onDismiss = { goalParty = false })
     }
 }
 
@@ -175,12 +201,14 @@ private fun HomeContent(
     onPet: () -> Unit,
     onBell: () -> Unit,
     onRemove: (DrinkLog) -> Unit,
+    pet: PetState,
+    splash: DrinkLog?,
 ) {
     val glass = status.settings.glassMl
     var pickingAmount by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        PondHero(status, visit, onBell)
+        PondHero(status, visit, onBell, pet, splash)
         Column(Modifier.padding(horizontal = 20.dp).offset(y = (-28).dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             PrimaryButton("Drink Water", onClick = { onDrink(glass) }, modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Rounded.Add)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -225,30 +253,36 @@ private fun HomeContent(
     }
 }
 
-/** The pond scene with the greeting, the glasses ring and Olli floating at the water line. */
+/**
+ * The pond with the greeting, the glasses ring, and the buddy standing on the bank. The pond
+ * fills up with the day's water, and its light follows the time of day.
+ */
 @Composable
-private fun PondHero(status: TodayStatus, visit: Visit?, onBell: () -> Unit) {
+private fun PondHero(status: TodayStatus, visit: Visit?, onBell: () -> Unit, pet: PetState, splash: DrinkLog?) {
     val progress = status.totalMl.toFloat() / status.goalMl.coerceAtLeast(1)
-    // Empty pond sits low; a full pond reaches up toward the ring.
-    val waterTop = 0.88f - 0.24f * progress.coerceIn(0f, 1f)
-    val night = status.timeOfDay == TimeOfDay.NIGHT
+    val clock = rememberSceneTime()
+    val time = if (status.timeOfDay == TimeOfDay.NIGHT || status.mood == Mood.SLEEPY) SceneTime.NIGHT else clock
+    val dark = time == SceneTime.NIGHT || time == SceneTime.SUNSET
+    val ink = if (dark) Color.White else WaterColors.Navy
+    val name = LocalBuddy.current.name
     val message = remember(status.mood, status.config.messages) { MessagePacks.pick(status.mood, pack = status.config.messages) }
+    var line by remember(message) { mutableStateOf(message) }
     val glass = status.settings.glassMl
     val drank = status.totalMl / glass
     val goalGlasses = (status.goalMl + glass - 1) / glass
 
-    BoxWithConstraints(Modifier.fillMaxWidth().height(560.dp)) {
-        val heroHeight = maxHeight
-        PondScene(Modifier.fillMaxSize(), waterTop = waterTop, night = night)
+    BoxWithConstraints(Modifier.fillMaxWidth().height(640.dp)) {
+        // Never quite empty: a low pond still has some water in it.
+        PondScene(Modifier.fillMaxSize(), level = 0.3f + 0.7f * progress.coerceIn(0f, 1f), time = time)
 
         // Header.
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(greeting(status.timeOfDay), style = MaterialTheme.typography.headlineMedium, color = if (night) Color.White else WaterColors.Navy)
-                Text(subtitle(status, LocalBuddy.current.name), style = MaterialTheme.typography.bodyMedium, color = if (night) Color.White.copy(alpha = 0.85f) else WaterColors.Navy.copy(alpha = 0.75f))
+                Text(greeting(status.timeOfDay), style = MaterialTheme.typography.headlineMedium, color = ink)
+                Text(subtitle(status, name), style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.85f))
             }
             IconButton(onClick = onBell) {
-                Icon(Icons.Rounded.NotificationsNone, contentDescription = "Reminder settings", tint = if (night) Color.White else WaterColors.Navy)
+                Icon(Icons.Rounded.NotificationsNone, contentDescription = "Reminder settings", tint = ink)
             }
         }
 
@@ -260,7 +294,7 @@ private fun PondHero(status: TodayStatus, visit: Visit?, onBell: () -> Unit) {
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Rounded.LocalDrink, contentDescription = null, tint = WaterColors.Blue, modifier = Modifier.size(30.dp))
-                Text("$drank / $goalGlasses", style = MaterialTheme.typography.displaySmall, color = WaterColors.BlueDeep)
+                Text("$drank / $goalGlasses", style = MaterialTheme.typography.displaySmall, color = WaterColors.BlueDeep, modifier = Modifier.bumpOn(drank))
                 Text("glasses", style = MaterialTheme.typography.labelMedium, color = WaterColors.Navy)
                 Text(
                     "${liters(status.totalMl)} of ${liters(status.goalMl)}",
@@ -270,20 +304,26 @@ private fun PondHero(status: TodayStatus, visit: Visit?, onBell: () -> Unit) {
             }
         }
 
-        // Olli floats at the surface; the front water covers the lower body.
-        val petSize = 168.dp
-        val surfaceY = heroHeight * waterTop
-        val petTop = surfaceY - petSize * 0.62f
-        PetView(status.mood, Modifier.offset(x = 12.dp, y = petTop), size = petSize)
-        SpeechBubble(
-            message,
-            Modifier.offset(x = 170.dp, y = petTop - 6.dp).widthIn(max = 190.dp),
+        // The buddy stands on the near bank; tap, stroke or squish it.
+        val density = LocalDensity.current
+        val bank = with(density) { pondBankTop(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()).toDp() }
+        val petSize = 210.dp
+        val petTop = bank - petSize * 0.93f
+        PetView(
+            status.mood,
+            Modifier.offset(x = 4.dp, y = petTop),
+            size = petSize,
+            state = pet,
+            interactive = true,
+            onPoke = { line = pokeLine(it, name) },
         )
+        SpeechBubble(line, Modifier.align(Alignment.TopEnd).offset(x = (-12).dp, y = petTop + 4.dp).widthIn(max = 180.dp))
+        splash?.let { FloatingAmount(it, Modifier.offset(x = 4.dp + petSize / 2 - 44.dp, y = petTop - 6.dp)) }
         // A friend's buddy came over after they nudged.
         if (visit != null) {
-            val guestSize = 76.dp
+            val guestSize = 104.dp
             Column(
-                Modifier.align(Alignment.TopEnd).offset(x = (-12).dp, y = surfaceY - guestSize * 0.62f - 26.dp),
+                Modifier.align(Alignment.TopEnd).offset(x = (-8).dp, y = bank - guestSize * 0.93f - 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
@@ -292,10 +332,9 @@ private fun PondHero(status: TodayStatus, visit: Visit?, onBell: () -> Unit) {
                     color = WaterColors.Navy,
                     modifier = Modifier.background(Color.White.copy(alpha = 0.85f), CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
                 )
-                PetView(Mood.PLAYFUL, size = guestSize, buddy = Buddy(visit.pet, visit.friendName))
+                PetView(Mood.PLAYFUL, size = guestSize, buddy = Buddy(visit.pet, visit.friendName), interactive = true)
             }
         }
-        FrontWater(Modifier.fillMaxWidth().height(heroHeight - surfaceY + 2.dp).align(Alignment.BottomCenter), night)
         // Soft fade from the pond into the page instead of a hard edge.
         val page = MaterialTheme.colorScheme.background
         Box(
@@ -305,31 +344,47 @@ private fun PondHero(status: TodayStatus, visit: Visit?, onBell: () -> Unit) {
     }
 }
 
-/** Translucent water in front of Olli so Olli looks like they're sitting in the pond. */
+private fun pokeLine(move: Move, name: String): String = when (move) {
+    Move.GIGGLE -> listOf("Hehe, that tickles!", "Not the belly!", "Hahaha!").random()
+    Move.DIZZY -> "Whoa… too many pokes!"
+    Move.SURPRISE -> "Huh? Oh, hi!"
+    Move.LAUNCH -> "Wheeee!"
+    else -> listOf("Boing!", "Again!", "$name loves you!").random()
+}
+
+/** "+250 ml" floating up from the buddy after a glass. */
 @Composable
-private fun FrontWater(modifier: Modifier, night: Boolean) {
-    Canvas(modifier) {
-        val top = size.height * 0.0f
-        val path = Path().apply {
-            moveTo(0f, size.height)
-            lineTo(0f, top + 6f)
-            val steps = 24
-            for (i in 0..steps) {
-                val x = size.width * i / steps
-                lineTo(x, top + 6f + 5f * sin(i / steps.toFloat() * 4 * PI.toFloat()))
-            }
-            lineTo(size.width, size.height)
-            close()
+private fun FloatingAmount(log: DrinkLog, modifier: Modifier) {
+    val rise = remember(log.id) { Animatable(0f) }
+    LaunchedEffect(log.id) { rise.animateTo(1f, tween(1300)) }
+    val t = rise.value
+    if (t >= 1f) return
+    Text(
+        "+${log.amountMl} ml",
+        style = MaterialTheme.typography.titleMedium,
+        color = WaterColors.Blue,
+        modifier = modifier
+            .offset(y = (-80 * t).dp)
+            .scale(if (t < 0.15f) 0.7f + 2.6f * t else 1.09f - 0.09f * t)
+            .alpha(if (t < 0.15f) t / 0.15f else 1f - ((t - 0.5f) / 0.5f).coerceIn(0f, 1f))
+            .background(Color.White, CircleShape)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    )
+}
+
+/** Pops [this] a little bigger and back whenever [value] changes. */
+@Composable
+private fun Modifier.bumpOn(value: Int): Modifier {
+    val pop = remember { Animatable(1f) }
+    var seen by remember { mutableStateOf(value) }
+    LaunchedEffect(value) {
+        if (value != seen) {
+            seen = value
+            pop.snapTo(1.35f)
+            pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f))
         }
-        // Clear near the surface so Olli's belly stays visible, deeper blue further down.
-        val colors = if (night) {
-            listOf(Color(0x334F8FC4), Color(0x99285A8A), Color(0xDD173E68))
-        } else {
-            listOf(Color(0x2E7FD8F5), Color(0x8842AEE3), Color(0xDD2386C4))
-        }
-        drawPath(path, Brush.verticalGradient(colors))
-        drawLine(Color.White.copy(alpha = 0.6f), Offset(0f, top + 6f), Offset(size.width, top + 6f), strokeWidth = 3f)
     }
+    return this.scale(pop.value)
 }
 
 @Composable

@@ -10,6 +10,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import com.waterbuddy.core.designsystem.LocalPondTheme
+import com.waterbuddy.core.designsystem.Sfx
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.waterbuddy.core.designsystem.ThemeMode
 import com.waterbuddy.core.designsystem.WaterBuddyTheme
@@ -39,6 +40,8 @@ class MainActivity : ComponentActivity() {
             val buddy by viewModel.buddy.collectAsStateWithLifecycle()
             val decor by viewModel.decor.collectAsStateWithLifecycle()
             val pondTheme by viewModel.pondTheme.collectAsStateWithLifecycle()
+            val sounds by viewModel.soundEffects.collectAsStateWithLifecycle()
+            Sfx.enabled = sounds
             WaterBuddyTheme(mode) {
                 ProvideArt(art, buddy, decor, pondTheme) {
                     CompositionLocalProvider(LocalPondTheme provides pondTheme) {
