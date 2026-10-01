@@ -24,9 +24,16 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="waterbuddy" android:host="friend" />
             </intent-filter>
+            <!-- A screen of the app: waterbuddy://open/shop (campaign pushes, links). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="waterbuddy" android:host="open" />
+            </intent-filter>
         </activity>
 
-        <!-- Nudges from friends (FCM data messages). -->
+        <!-- Nudges from friends and campaigns (FCM data messages). -->
         <service
             android:name=".push.WaterBuddyMessagingService"
             android:exported="false">

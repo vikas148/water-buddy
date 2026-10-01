@@ -39,3 +39,11 @@ One route per module in the guide: dashboard, features, experiments, users, paym
 - **User page** (`/users/[id]`): activity timeline (water, days, Droplets, buddies, payments, friends, errors, support
   actions), that user's server logs, Premium presets up to 10 years, "Re-check with Google Play", taking Droplets back.
   Users are found by ID, Support ID, name or Play order number.
+- **Message packs** (`/messages`): the buddy's lines per mood and language (English and Hindi), served to the app in
+  `/v1/config` (the user's language, English where a mood has none). Lines missing on the server stay built into the
+  app (`core/mood/MessagePacks.kt`).
+- **Campaigns** (`/campaigns`): pushes to an audience (country, Premium or free, active, away, new, app version, chosen
+  users), with a reach estimate, a test send to one phone, send now or scheduled. `CampaignsService` sends in batches
+  of 500 in user-id order and remembers where it got to; `POST /v1/campaigns/run` (Cloud Scheduler) starts scheduled
+  ones and continues. Once per person, at most 2 a week. The app shows them in the "News and tips" channel
+  (`CampaignNotifier`) and opens `waterbuddy://open/<screen>`, reporting the tap for the open rate.

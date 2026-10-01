@@ -15,6 +15,7 @@ import { AppConfigModule } from './modules/app-config/app-config.module';
 import { PetsModule } from './modules/pets/pets.module';
 import { FriendsModule } from './modules/friends/friends.module';
 import { BillingModule } from './modules/billing/billing.module';
+import { CampaignsModule } from './modules/campaigns/campaigns.module';
 import { DevicesModule } from './modules/devices/devices.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { NotificationsModule } from './modules/notifications/push';
@@ -43,6 +44,7 @@ import { LegalModule } from './modules/legal/legal.controller';
     DevicesModule,
     AdminModule,
     NotificationsModule,
+    CampaignsModule,
     HealthModule,
     LegalModule,
   ],

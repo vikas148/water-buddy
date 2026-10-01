@@ -16,6 +16,11 @@ export const MAX_LENGTH: Record<MessageKind, number> = { reminder: 140, sassy: 1
 const BANNED =
   /\b(die[sd]?|dying|dead|death|kill(s|ed|ing)?|sick|hurts?|faint(ed|ing)?|suffer\w*|starv\w*|fat|fatty|fattest|lazy|stupid|ugly|losers?|shame\w*|pathetic|disappoint\w*)\b/i;
 
+/** The first word that breaks the copy rules, or null. Also used for campaign pushes. */
+export function bannedWord(text: string): string | null {
+  return BANNED.exec(text)?.[0]?.toLowerCase() ?? null;
+}
+
 /** Returns why a line can't be used, or null when it's fine. */
 export function moderate(text: string, kind: MessageKind): string | null {
   const t = text.trim();

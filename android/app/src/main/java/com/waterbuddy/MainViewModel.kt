@@ -14,6 +14,7 @@ import com.waterbuddy.core.data.settings.SettingsRepository
 import com.waterbuddy.core.designsystem.PondTheme
 import com.waterbuddy.core.designsystem.SceneTime
 import com.waterbuddy.core.model.Appearance
+import com.waterbuddy.core.network.WaterBuddyApi
 import com.waterbuddy.feature.billing.BillingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -34,6 +35,7 @@ class MainViewModel @Inject constructor(
     configRepository: ConfigRepository,
     collection: CollectionRepository,
     billing: BillingRepository,
+    private val api: WaterBuddyApi,
 ) : ViewModel() {
 
     /** The buddy living in the pond (Olli until another is chosen in the collection). */
@@ -66,10 +68,26 @@ class MainViewModel @Inject constructor(
     private val _inviteCode = MutableStateFlow<String?>(null)
     val inviteCode: StateFlow<String?> = _inviteCode
 
+    /** A screen to open from a link or a campaign push (shop, premium, pet, or a tab), until it's open. */
+    private val _openTarget = MutableStateFlow<String?>(null)
+    val openTarget: StateFlow<String?> = _openTarget
+
     fun onLink(uri: android.net.Uri?) {
-        if (uri?.scheme == "waterbuddy" && uri.host == "friend") {
-            uri.lastPathSegment?.uppercase()?.filter { it.isLetterOrDigit() }?.takeIf { it.length in 6..10 }?.let { _inviteCode.value = it }
+        if (uri?.scheme != "waterbuddy") return
+        when (uri.host) {
+            "friend" -> uri.lastPathSegment?.uppercase()?.filter { it.isLetterOrDigit() }?.takeIf { it.length in 6..10 }?.let { _inviteCode.value = it }
+            "open" -> {
+                _openTarget.value = uri.pathSegments.firstOrNull()?.lowercase()
+                // A tapped campaign push: counts towards its open rate in the admin panel.
+                uri.getQueryParameter("c")?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }?.let { id ->
+                    viewModelScope.launch { runCatching { api.campaignOpened(id) } }
+                }
+            }
         }
+    }
+
+    fun openHandled() {
+        _openTarget.value = null
     }
 
     fun inviteHandled() {

@@ -1,8 +1,8 @@
 import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, Post, Query, UseGuards } from '@nestjs/common';
 import { IsInt, IsOptional, IsString, Length, MaxLength, Min } from 'class-validator';
-import { timingSafeEqual } from 'node:crypto';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthUser, FirebaseAuthGuard } from '../../common/guards/firebase-auth.guard';
+import { secretMatches } from '../../common/secrets';
 import { BillingService } from './billing.service';
 
 class VerifyDto {
@@ -24,14 +24,6 @@ class VerifyDto {
   @IsString()
   @Length(3, 3)
   currency?: string;
-}
-
-/** Constant-time compare of a shared secret; false when the secret isn't configured. */
-function secretMatches(given: string | undefined, expected: string | undefined) {
-  if (!given || !expected) return false;
-  const a = Buffer.from(given);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 @Controller('v1/billing')

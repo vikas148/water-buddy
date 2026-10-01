@@ -46,7 +46,7 @@ Use the Google Cloud project that belongs to your Firebase project (`water-buddy
    gcloud iam service-accounts create water-buddy-api
    gcloud projects add-iam-policy-binding $PROJECT --member=serviceAccount:water-buddy-api@$PROJECT.iam.gserviceaccount.com --role=roles/firebaseauth.admin
    gcloud projects add-iam-policy-binding $PROJECT --member=serviceAccount:water-buddy-api@$PROJECT.iam.gserviceaccount.com --role=roles/secretmanager.secretAccessor
-   # Sending nudges from friends (push notifications).
+   # Sending nudges from friends and campaigns (push notifications).
    gcloud projects add-iam-policy-binding $PROJECT --member=serviceAccount:water-buddy-api@$PROJECT.iam.gserviceaccount.com --role=roles/firebasecloudmessaging.admin
 
    # Who GitHub deploys as.
@@ -167,6 +167,19 @@ only while the `collection` feature is on.
 3. To change which packs exist or how many Droplets they give, set `DROPLET_PACKS` on the API
    (`droplets_500:500,droplets_1200:1200,droplets_3000:3000` by default) and the matching list in
    `android/feature/billing/.../Plans.kt` (`PACK_DROPLETS`). Sales show on the admin panel's Payments page.
+
+### 10. Campaigns (push messages from the admin panel)
+
+The admin panel's Campaigns page sends pushes with the API's existing FCM permission (the same as nudges).
+Sending happens in batches of 500 people; "Send now" does the first batches straight away, and this job
+starts scheduled campaigns and finishes big ones:
+
+```bash
+gcloud scheduler jobs create http campaigns-run --location=asia-south1 --schedule="*/5 * * * *"   --uri="<API_URL>/v1/campaigns/run" --http-method=POST   --headers="X-Cron-Token=$(gcloud secrets versions access latest --secret=cron-token)"
+```
+
+Each person gets a campaign once, and at most 2 campaigns in any 7 days. On the phone they show under
+"News and tips", silently during the user's sleep hours; tapping opens the screen picked in the campaign.
 
 ## Testing a release build locally
 

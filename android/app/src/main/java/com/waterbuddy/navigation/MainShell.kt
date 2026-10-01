@@ -71,9 +71,17 @@ fun MainShell(
     onOpenShop: () -> Unit,
     inviteCode: String? = null,
     onInviteHandled: () -> Unit = {},
+    openTab: String? = null,
+    onOpenTabHandled: () -> Unit = {},
     configViewModel: RemoteConfigViewModel = hiltViewModel(),
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    // A link or campaign push that opens a tab.
+    LaunchedEffect(openTab) {
+        val target = Tab.entries.firstOrNull { it.name.equals(openTab, ignoreCase = true) } ?: return@LaunchedEffect
+        tab = target
+        onOpenTabHandled()
+    }
     val config by configViewModel.config.collectAsStateWithLifecycle()
     val maintenance = config.maintenanceMessage
     val friendsOn = config.isOn(Flag.FRIENDS)

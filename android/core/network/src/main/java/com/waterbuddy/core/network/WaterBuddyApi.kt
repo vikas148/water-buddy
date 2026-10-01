@@ -47,6 +47,7 @@ interface WaterBuddyApi {
     @POST("v1/pets/{slug}/place") suspend fun place(@Path("slug") slug: String, @Body body: PlaceDto): CollectionDto
 
     /** After a Play purchase or restore: the server checks it with Google and grants Premium. */
+    @POST("v1/campaigns/{id}/opened") suspend fun campaignOpened(@Path("id") id: String)
     @POST("v1/billing/verify") suspend fun verifyPurchase(@Body body: VerifyPurchaseDto): PremiumDto
     @POST("v1/billing/verify-product") suspend fun verifyProduct(@Body body: VerifyPurchaseDto): ProductGrantDto
 }

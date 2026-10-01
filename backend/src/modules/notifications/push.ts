@@ -54,13 +54,14 @@ export class PushService {
     private readonly sender: PushSender,
   ) {}
 
-  async sendToUser(userId: string, source: 'nudge' | 'social' | 'campaign', message: PushMessage): Promise<boolean> {
+  /** [ref] is the campaign's id for campaign sends (stats and the weekly limit). */
+  async sendToUser(userId: string, source: 'nudge' | 'social' | 'campaign' | 'campaign_test', message: PushMessage, ref?: number): Promise<boolean> {
     const { rows } = await this.db.query<{ fcm_token: string }>('SELECT fcm_token FROM devices WHERE user_id = $1', [userId]);
     if (rows.length === 0) return false;
     try {
       const dead = await this.sender.send(rows.map((r) => r.fcm_token), message);
       if (dead.length) await this.db.query('DELETE FROM devices WHERE fcm_token = ANY($1::text[])', [dead]);
-      await this.db.query('INSERT INTO notification_sends (user_id, source) VALUES ($1, $2)', [userId, source]);
+      await this.db.query('INSERT INTO notification_sends (user_id, source, template_or_campaign_id) VALUES ($1, $2, $3)', [userId, source, ref ?? null]);
       return dead.length < rows.length;
     } catch (e) {
       this.log.error(`Push to ${userId} failed: ${e}`);

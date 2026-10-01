@@ -31,7 +31,8 @@ class MainActivity : ComponentActivity() {
         // The volume keys control the buddy sounds (media volume) while the app is open.
         volumeControlStream = AudioManager.STREAM_MUSIC
         enableEdgeToEdge()
-        viewModel.onLink(intent?.data)
+        // Only a fresh start: after a rotation the link was already handled.
+        if (savedInstanceState == null) viewModel.onLink(intent?.data)
         setContent {
             val appearance by viewModel.appearance.collectAsStateWithLifecycle()
             val mode = when (appearance) {
@@ -56,7 +57,16 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 val start by viewModel.start.collectAsStateWithLifecycle()
                                 val invite by viewModel.inviteCode.collectAsStateWithLifecycle()
-                                start?.let { WaterBuddyNavHost(startDestination = it, inviteCode = invite, onInviteHandled = viewModel::inviteHandled) }
+                                val open by viewModel.openTarget.collectAsStateWithLifecycle()
+                                start?.let {
+                                    WaterBuddyNavHost(
+                                        startDestination = it,
+                                        inviteCode = invite,
+                                        onInviteHandled = viewModel::inviteHandled,
+                                        openTarget = open,
+                                        onOpenHandled = viewModel::openHandled,
+                                    )
+                                }
                             }
                         }
                     }
