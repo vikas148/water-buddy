@@ -12,6 +12,7 @@ import com.waterbuddy.core.data.domain.PeekController
 import com.waterbuddy.core.data.domain.ReminderRescheduler
 import com.waterbuddy.core.data.settings.SettingsRepository
 import com.waterbuddy.core.designsystem.PondTheme
+import com.waterbuddy.core.designsystem.SceneTime
 import com.waterbuddy.core.model.Appearance
 import com.waterbuddy.feature.billing.BillingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -42,6 +44,11 @@ class MainViewModel @Inject constructor(
 
     /** Flags and settings from the admin panel (built-in values until fetched). */
     val config: StateFlow<RemoteConfig> = configRepository.config
+
+    /** The pond's light picked in More, or null to follow the clock. */
+    val pondLight: StateFlow<SceneTime?> = settings.pondLight
+        .map { name -> SceneTime.entries.firstOrNull { it.name == name } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Buddy sound effects on or off (More → Sound effects). */
     val soundEffects: StateFlow<Boolean> = settings.soundEffects.stateIn(viewModelScope, SharingStarted.Eagerly, true)
@@ -98,4 +105,5 @@ object Routes {
     const val REMINDERS = "reminders"
     const val PEEK = "peek"
     const val PREMIUM = "premium"
+    const val SHOP = "shop"
 }

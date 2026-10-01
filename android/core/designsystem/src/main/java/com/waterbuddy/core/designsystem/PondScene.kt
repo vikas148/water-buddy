@@ -43,7 +43,10 @@ enum class SceneTime {
     }
 }
 
-/** The time of day, checked once a minute. */
+/** The light picked in More → Pond light, or null to follow the clock. The app provides it. */
+val LocalSceneLight = staticCompositionLocalOf<SceneTime?> { null }
+
+/** The pond's light: the one picked in More, otherwise the time of day (checked once a minute). */
 @Composable
 fun rememberSceneTime(): SceneTime {
     val time by produceState(SceneTime.now()) {
@@ -52,7 +55,7 @@ fun rememberSceneTime(): SceneTime {
             value = SceneTime.now()
         }
     }
-    return time
+    return LocalSceneLight.current ?: time
 }
 
 /**

@@ -68,6 +68,7 @@ fun MainShell(
     onOpenReminders: () -> Unit,
     onOpenPeek: () -> Unit,
     onOpenPremium: () -> Unit,
+    onOpenShop: () -> Unit,
     inviteCode: String? = null,
     onInviteHandled: () -> Unit = {},
     configViewModel: RemoteConfigViewModel = hiltViewModel(),
@@ -102,7 +103,7 @@ fun MainShell(
             // Below the strip, the tabs don't need to leave room for the status bar themselves.
             Box(Modifier.weight(1f).then(if (maintenance != null) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
                 when (tab) {
-                    Tab.HOME -> TodayScreen(banner = { ReminderHealthBanner() }, onOpenPet = onOpenPet, onOpenReminders = onOpenReminders)
+                    Tab.HOME -> TodayScreen(banner = { ReminderHealthBanner() }, onOpenPet = onOpenPet, onOpenReminders = onOpenReminders, onOpenShop = onOpenShop)
                     Tab.STATS -> StatsScreen(onOpenPremium = onOpenPremium)
                     // Both are switched on from the admin panel (Feature launches).
                     Tab.FRIENDS -> if (friendsOn) {
@@ -115,7 +116,7 @@ fun MainShell(
                         )
                     }
                     Tab.COLLECTION -> if (config.isOn(Flag.COLLECTION)) {
-                        CollectionScreen(onOpenPremium = onOpenPremium)
+                        CollectionScreen(onOpenPremium = onOpenPremium, onOpenShop = onOpenShop)
                     } else {
                         ComingSoon(
                             title = "Collection is coming soon",
@@ -123,7 +124,7 @@ fun MainShell(
                             icon = Icons.AutoMirrored.Rounded.ListAlt,
                         )
                     }
-                    Tab.MORE -> MoreScreen(onOpenGoal = onOpenGoal, onOpenReminders = onOpenReminders, onOpenPeek = onOpenPeek, onOpenPet = onOpenPet, onOpenPremium = onOpenPremium)
+                    Tab.MORE -> MoreScreen(onOpenGoal = onOpenGoal, onOpenReminders = onOpenReminders, onOpenPeek = onOpenPeek, onOpenPet = onOpenPet, onOpenPremium = onOpenPremium, onOpenShop = onOpenShop)
                 }
             }
         }

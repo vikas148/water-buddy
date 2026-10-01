@@ -96,6 +96,13 @@ class SettingsRepository @Inject constructor(
         store.edit { it[POND_THEME] = name }
     }
 
+    /** The pond's light (a SceneTime name), or null to follow the clock. */
+    val pondLight: Flow<String?> = store.data.map { it[POND_LIGHT] }
+
+    suspend fun setPondLight(name: String?) {
+        store.edit { p -> if (name == null) p.remove(POND_LIGHT) else p[POND_LIGHT] = name }
+    }
+
     /** Buddy sound effects (boing, gulp, giggle); on unless turned off in More. */
     val soundEffects: Flow<Boolean> = store.data.map { it[SOUND_EFFECTS] ?: true }
 
@@ -194,6 +201,7 @@ class SettingsRepository @Inject constructor(
         val DISPLAY_NAME = stringPreferencesKey("display_name")
         val POND_THEME = stringPreferencesKey("pond_theme")
         val SOUND_EFFECTS = booleanPreferencesKey("sound_effects")
+        val POND_LIGHT = stringPreferencesKey("pond_light")
         val SENT_PROFILE = stringPreferencesKey("sent_profile")
         val SENT_PUSH_TOKEN = stringPreferencesKey("sent_push_token")
         val BUDDY_SLUG = stringPreferencesKey("buddy_slug")

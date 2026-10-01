@@ -1,5 +1,13 @@
 package com.waterbuddy.feature.today
 
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import com.waterbuddy.core.data.config.Flag
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.alpha
@@ -109,6 +117,7 @@ fun TodayScreen(
     banner: @Composable () -> Unit = {},
     onOpenPet: () -> Unit = {},
     onOpenReminders: () -> Unit = {},
+    onOpenShop: () -> Unit = {},
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
     val status by viewModel.status.collectAsStateWithLifecycle()
@@ -179,6 +188,7 @@ fun TodayScreen(
             onSkip = viewModel::skip,
             onPet = onOpenPet,
             onBell = onOpenReminders,
+            onShop = onOpenShop,
             onRemove = onRemove,
             pet = pet,
             splash = splash,
@@ -200,6 +210,7 @@ private fun HomeContent(
     onSkip: () -> Unit,
     onPet: () -> Unit,
     onBell: () -> Unit,
+    onShop: () -> Unit,
     onRemove: (DrinkLog) -> Unit,
     pet: PetState,
     splash: DrinkLog?,
@@ -208,7 +219,7 @@ private fun HomeContent(
     var pickingAmount by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        PondHero(status, visit, onBell, pet, splash)
+        PondHero(status, visit, onBell, onShop, pet, splash)
         Column(Modifier.padding(horizontal = 20.dp).offset(y = (-28).dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             PrimaryButton("Drink Water", onClick = { onDrink(glass) }, modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Rounded.Add)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -257,11 +268,30 @@ private fun HomeContent(
  * The pond with the greeting, the glasses ring, and the buddy standing on the bank. The pond
  * fills up with the day's water, and its light follows the time of day.
  */
+/** Golden "Premium" pill in the home header; opens the Shop. */
 @Composable
-private fun PondHero(status: TodayStatus, visit: Visit?, onBell: () -> Unit, pet: PetState, splash: DrinkLog?) {
+private fun PremiumChip(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .shadow(6.dp, CircleShape, spotColor = Color(0xFFFF8F6B))
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(Color(0xFFFFC857), Color(0xFFFF8F6B))))
+            .clickable(role = Role.Button, onClickLabel = "Open the Shop", onClick = onClick)
+            .padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+        Text("Premium", style = MaterialTheme.typography.labelLarge, color = Color.White)
+    }
+}
+
+@Composable
+private fun PondHero(status: TodayStatus, visit: Visit?, onBell: () -> Unit, onShop: () -> Unit, pet: PetState, splash: DrinkLog?) {
     val progress = status.totalMl.toFloat() / status.goalMl.coerceAtLeast(1)
     val clock = rememberSceneTime()
-    val time = if (status.timeOfDay == TimeOfDay.NIGHT || status.mood == Mood.SLEEPY) SceneTime.NIGHT else clock
+    // A sleeping buddy sleeps under the stars; otherwise the light picked in More, or the clock.
+    val time = if (status.mood == Mood.SLEEPY) SceneTime.NIGHT else clock
     val dark = time == SceneTime.NIGHT || time == SceneTime.SUNSET
     val ink = if (dark) Color.White else WaterColors.Navy
     val name = LocalBuddy.current.name
@@ -280,6 +310,12 @@ private fun PondHero(status: TodayStatus, visit: Visit?, onBell: () -> Unit, pet
             Column(Modifier.weight(1f)) {
                 Text(greeting(status.timeOfDay), style = MaterialTheme.typography.headlineMedium, color = ink)
                 Text(subtitle(status, name), style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.85f))
+            }
+            // Free users see a golden Premium button; subscribers get a quiet Shop icon (for Droplet packs).
+            if (!status.config.premium.active) {
+                PremiumChip(onShop)
+            } else if (status.config.isOn(Flag.COLLECTION)) {
+                IconButton(onClick = onShop) { Icon(Icons.Rounded.Storefront, contentDescription = "Shop", tint = ink) }
             }
             IconButton(onClick = onBell) {
                 Icon(Icons.Rounded.NotificationsNone, contentDescription = "Reminder settings", tint = ink)

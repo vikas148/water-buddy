@@ -1,6 +1,7 @@
 package com.waterbuddy
 
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -10,6 +11,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import com.waterbuddy.core.designsystem.LocalPondTheme
+import com.waterbuddy.core.designsystem.LocalSceneLight
 import com.waterbuddy.core.designsystem.Sfx
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.waterbuddy.core.designsystem.ThemeMode
@@ -26,6 +28,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The volume keys control the buddy sounds (media volume) while the app is open.
+        volumeControlStream = AudioManager.STREAM_MUSIC
         enableEdgeToEdge()
         viewModel.onLink(intent?.data)
         setContent {
@@ -41,10 +45,11 @@ class MainActivity : ComponentActivity() {
             val decor by viewModel.decor.collectAsStateWithLifecycle()
             val pondTheme by viewModel.pondTheme.collectAsStateWithLifecycle()
             val sounds by viewModel.soundEffects.collectAsStateWithLifecycle()
+            val light by viewModel.pondLight.collectAsStateWithLifecycle()
             Sfx.enabled = sounds
             WaterBuddyTheme(mode) {
                 ProvideArt(art, buddy, decor, pondTheme) {
-                    CompositionLocalProvider(LocalPondTheme provides pondTheme) {
+                    CompositionLocalProvider(LocalPondTheme provides pondTheme, LocalSceneLight provides light) {
                         Surface {
                             if (BuildConfig.VERSION_CODE < config.minSupportedVersion) {
                                 UpdateRequiredScreen()

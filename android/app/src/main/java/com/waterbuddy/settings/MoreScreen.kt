@@ -20,11 +20,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Switch
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Notifications
@@ -72,6 +75,7 @@ import com.waterbuddy.core.data.settings.SettingsRepository
 import com.waterbuddy.core.designsystem.FrostedCard
 import com.waterbuddy.core.designsystem.PondTheme
 import com.waterbuddy.core.designsystem.PondThemeSwatch
+import com.waterbuddy.core.designsystem.SceneTime
 import com.waterbuddy.core.designsystem.WaterColors
 import com.waterbuddy.core.model.Appearance
 import com.waterbuddy.core.model.Mood
@@ -149,6 +153,14 @@ class MoreViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setAppearance(value) }
     }
 
+    val pondLight: StateFlow<SceneTime?> = settingsRepository.pondLight
+        .map { name -> SceneTime.entries.firstOrNull { it.name == name } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setPondLight(light: SceneTime?) {
+        viewModelScope.launch { settingsRepository.setPondLight(light?.name) }
+    }
+
     val soundEffects: StateFlow<Boolean> = settingsRepository.soundEffects.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     fun setSoundEffects(on: Boolean) {
@@ -174,6 +186,7 @@ fun MoreScreen(
     onOpenPeek: () -> Unit,
     onOpenPet: () -> Unit,
     onOpenPremium: () -> Unit,
+    onOpenShop: () -> Unit = {},
     viewModel: MoreViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -183,6 +196,7 @@ fun MoreScreen(
     val deletion by viewModel.deletion.collectAsStateWithLifecycle()
     val pondTheme by viewModel.pondTheme.collectAsStateWithLifecycle()
     val sounds by viewModel.soundEffects.collectAsStateWithLifecycle()
+    val light by viewModel.pondLight.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Start over at onboarding in a fresh task once everything is gone.
     LaunchedEffect(deletion) {
@@ -205,7 +219,7 @@ fun MoreScreen(
     ) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         ProfileCard(history, onOpenPet)
-        PremiumCard(config.premium.active, onOpenPremium)
+        PremiumCard(config.premium.active, onOpenPremium, onOpenShop)
         ReminderHealthBanner()
 
         FrostedCard(Modifier.fillMaxWidth(), padding = 4.dp) {
@@ -263,7 +277,9 @@ fun MoreScreen(
         PondThemePicker(
             selected = if (config.premium.active) pondTheme else PondTheme.DEFAULT,
             premium = config.premium.active,
+            light = light,
             onPick = { t -> if (config.premium.active || t == PondTheme.DEFAULT) viewModel.setPondTheme(t) else onOpenPremium() },
+            onPickLight = viewModel::setPondLight,
         )
 
         DeleteAccountSection(deletion, onDelete = viewModel::deleteAccount, onDismissError = viewModel::dismissDeletionError)
@@ -310,7 +326,7 @@ private fun ProfileCard(history: History?, onOpenPet: () -> Unit) {
 }
 
 @Composable
-private fun PremiumCard(active: Boolean, onClick: () -> Unit) {
+private fun PremiumCard(active: Boolean, onClick: () -> Unit, onOpenShop: () -> Unit) {
     FrostedCard(Modifier.fillMaxWidth(), padding = 4.dp) {
         SettingRow(
             Icons.Rounded.AutoAwesome,
@@ -320,12 +336,14 @@ private fun PremiumCard(active: Boolean, onClick: () -> Unit) {
             onClick,
             subtitle = if (active) null else "Seasonal ponds, premium buddies and your year in Stats",
         )
+        Divider()
+        SettingRow(Icons.Rounded.Storefront, WaterColors.Blue, "Shop", "", onOpenShop, subtitle = "Premium and Droplet packs")
     }
 }
 
 /** Seasonal ponds are a Premium perk; Spring (the normal pond) is always free. */
 @Composable
-private fun PondThemePicker(selected: PondTheme, premium: Boolean, onPick: (PondTheme) -> Unit) {
+private fun PondThemePicker(selected: PondTheme, premium: Boolean, light: SceneTime?, onPick: (PondTheme) -> Unit, onPickLight: (SceneTime?) -> Unit) {
     FrostedCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             IconBadge(Icons.Rounded.Landscape, Color(0xFFE58AB2))
@@ -348,7 +366,7 @@ private fun PondThemePicker(selected: PondTheme, premium: Boolean, onPick: (Pond
                             .clip(shape)
                             .border(if (t == selected) 3.dp else 1.dp, if (t == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, shape),
                     ) {
-                        PondThemeSwatch(t, Modifier.fillMaxSize())
+                        PondThemeSwatch(t, Modifier.fillMaxSize(), time = light ?: SceneTime.DAY)
                         if (locked) {
                             Icon(
                                 Icons.Rounded.Lock,
@@ -360,6 +378,13 @@ private fun PondThemePicker(selected: PondTheme, premium: Boolean, onPick: (Pond
                     }
                     Text(t.label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 1)
                 }
+            }
+        }
+        Text("Pond light", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 14.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val options = listOf<Pair<SceneTime?, String>>(null to "Follow the clock", SceneTime.MORNING to "Morning", SceneTime.DAY to "Day", SceneTime.SUNSET to "Sunset", SceneTime.NIGHT to "Night")
+            options.forEach { (value, label) ->
+                FilterChip(selected = light == value, onClick = { onPickLight(value) }, label = { Text(label) })
             }
         }
     }

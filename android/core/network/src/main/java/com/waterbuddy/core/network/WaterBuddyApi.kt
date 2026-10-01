@@ -48,6 +48,7 @@ interface WaterBuddyApi {
 
     /** After a Play purchase or restore: the server checks it with Google and grants Premium. */
     @POST("v1/billing/verify") suspend fun verifyPurchase(@Body body: VerifyPurchaseDto): PremiumDto
+    @POST("v1/billing/verify-product") suspend fun verifyProduct(@Body body: VerifyPurchaseDto): ProductGrantDto
 }
 
 @Serializable data class PlaceDto(val on: Boolean)
@@ -168,6 +169,10 @@ data class PremiumDto(
     val inTrial: Boolean = false,
     val autoRenew: Boolean = false,
 )
+
+/** A checked Droplet pack: how many Droplets it just added (0 if already added) and the new balance. */
+@Serializable
+data class ProductGrantDto(val granted: Int = 0, val pending: Boolean = false, val droplets: Int = 0)
 
 @Serializable
 data class VerifyPurchaseDto(val productId: String, val purchaseToken: String, val priceMicros: Long? = null, val currency: String? = null)

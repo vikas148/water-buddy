@@ -13,16 +13,19 @@ import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.tanh
 
 /**
  * Little synthesised sound effects for the buddies (boing, gulp, giggle...), so there are no
- * audio files to ship. Played as system sounds: they follow the phone's system volume and stay
- * quiet in silent mode. Turned off in More → Sound effects.
+ * audio files to ship. Played like game sounds, on the media volume (the volume keys control it
+ * while the app is open), so they're heard on phones kept on vibrate. Turned off in More → Sound effects.
  */
 object Sfx {
     @Volatile var enabled: Boolean = true
 
     private const val RATE = 22050
+    /** Loud enough for a phone speaker at a normal media volume. */
+    private const val GAIN = 4.5f
     private val cache = ConcurrentHashMap<String, ShortArray>()
     private val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "sfx").apply { isDaemon = true } }
 
@@ -61,7 +64,7 @@ object Sfx {
                 val pcm = cache.getOrPut("$name@${(pitch * 100).roundToInt()}") { synth(tones(name, pitch)) }
                 if (pcm.isEmpty()) return@runCatching
                 val track = AudioTrack.Builder()
-                    .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                    .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                     .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                     .setBufferSizeInBytes(pcm.size * 2)
                     .setTransferMode(AudioTrack.MODE_STATIC)
@@ -95,9 +98,10 @@ object Sfx {
                 }
                 val env = minOf(1f, i / (0.012f * RATE)) * exp(-4.6f * k)
                 val j = start + i
-                if (j < out.size) out[j] += s * env * t.vol * 2.2f
+                if (j < out.size) out[j] += s * env * t.vol * GAIN
             }
         }
-        return ShortArray(out.size) { (out[it].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort() }
+        // A soft limiter: quiet sounds pass through, loud overlaps round off instead of crackling.
+        return ShortArray(out.size) { (tanh(out[it]) * Short.MAX_VALUE).toInt().toShort() }
     }
 }

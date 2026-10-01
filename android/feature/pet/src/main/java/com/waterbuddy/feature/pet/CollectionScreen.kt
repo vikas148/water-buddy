@@ -33,6 +33,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -142,7 +143,7 @@ private fun rarityColor(rarity: String) = when (rarity) {
 /** Earn Droplets by drinking; adopt new buddies with them; choose who lives in the pond. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CollectionScreen(onOpenPremium: () -> Unit, viewModel: CollectionViewModel = hiltViewModel()) {
+fun CollectionScreen(onOpenPremium: () -> Unit, onOpenShop: () -> Unit = {}, viewModel: CollectionViewModel = hiltViewModel()) {
     val collection by viewModel.collection.collectAsStateWithLifecycle()
     val premium by viewModel.premium.collectAsStateWithLifecycle()
     val localBest by viewModel.localBestStreak.collectAsStateWithLifecycle()
@@ -187,7 +188,8 @@ fun CollectionScreen(onOpenPremium: () -> Unit, viewModel: CollectionViewModel =
                             Spacer(Modifier.height(8.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = WaterColors.Sun, modifier = Modifier.size(18.dp))
-                                Text(" Best streak: $best ${if (best == 1) "day" else "days"}", style = MaterialTheme.typography.bodyMedium)
+                                Text(" Best streak: $best ${if (best == 1) "day" else "days"}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                TextButton(onClick = onOpenShop) { Text("Get more") }
                             }
                         }
                         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp)) }
@@ -214,7 +216,7 @@ fun CollectionScreen(onOpenPremium: () -> Unit, viewModel: CollectionViewModel =
     val pet = c?.pets?.firstOrNull { it.slug == selected }
     if (pet != null && c != null && pet.kind == "decor") {
         ModalBottomSheet(onDismissRequest = { selected = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            DecorSheet(pet, c.droplets, onBuy = { viewModel.adopt(pet) }, onPlace = { on -> viewModel.place(pet, on) })
+            DecorSheet(pet, c.droplets, onBuy = { viewModel.adopt(pet) }, onPlace = { on -> viewModel.place(pet, on) }, onOpenShop = { selected = null; onOpenShop() })
         }
     } else if (pet != null && c != null) {
         // Fully open, so the Adopt button is never hidden below the fold.
@@ -228,6 +230,7 @@ fun CollectionScreen(onOpenPremium: () -> Unit, viewModel: CollectionViewModel =
                 premium = premium,
                 onAdopt = { viewModel.adopt(pet) },
                 onOpenPremium = { selected = null; onOpenPremium() },
+                onOpenShop = { selected = null; onOpenShop() },
                 onActivate = { viewModel.activate(pet); selected = null },
             )
         }
@@ -262,7 +265,7 @@ private fun DecorCard(d: PetDto, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DecorSheet(d: PetDto, droplets: Int, onBuy: () -> Unit, onPlace: (Boolean) -> Unit) {
+private fun DecorSheet(d: PetDto, droplets: Int, onBuy: () -> Unit, onPlace: (Boolean) -> Unit, onOpenShop: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -280,6 +283,7 @@ private fun DecorSheet(d: PetDto, droplets: Int, onBuy: () -> Unit, onPlace: (Bo
                     enabled = short <= 0,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (short > 0) TextButton(onClick = onOpenShop) { Text("Get Droplets in the Shop") }
             }
             d.placed -> PrimaryButton("Put it away", onClick = { onPlace(false) }, modifier = Modifier.fillMaxWidth())
             else -> PrimaryButton("Show in my pond", onClick = { onPlace(true) }, modifier = Modifier.fillMaxWidth())
@@ -342,6 +346,7 @@ private fun BuddySheet(
     onAdopt: () -> Unit,
     onActivate: () -> Unit,
     onOpenPremium: () -> Unit,
+    onOpenShop: () -> Unit,
 ) {
     val shownGrown = if (pet.owned) grownUp else pet.evolvesAtStreak == null
     Column(
@@ -376,6 +381,7 @@ private fun BuddySheet(
                     enabled = short <= 0,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (short > 0) TextButton(onClick = onOpenShop) { Text("Get Droplets in the Shop") }
             }
         }
     }

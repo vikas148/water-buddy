@@ -26,6 +26,22 @@ data class Plan(
     val perMonthMicros: Long get() = priceMicros / months.coerceAtLeast(1)
 }
 
+/** A Droplet pack (a one-time Play product) with Play's price for the user's country. */
+data class Pack(
+    val productId: String,
+    val droplets: Int,
+    val price: String,
+    val priceMicros: Long,
+    val currency: String,
+    val details: Any? = null,
+)
+
+/**
+ * Droplet packs set up in Play Console (infra/README.md, section 9) and how many Droplets each adds.
+ * The server has the same list (DROPLET_PACKS) and decides what is actually added.
+ */
+val PACK_DROPLETS = mapOf("droplets_500" to 500, "droplets_1200" to 1200, "droplets_3000" to 3000)
+
 /**
  * One plan per base plan, longest first. Each uses the offer tagged [trialTag] (the user's variant in
  * the trial experiment) when Play offers it to them, otherwise the plain base plan. Play leaves out

@@ -48,4 +48,16 @@ class PlansTest {
         assertEquals(32, savingPercent(y, m))
         assertEquals(0, savingPercent(m, y))
     }
+
+    @Test
+    fun `pack savings compare the price of one Droplet with the smallest pack`() {
+        val small = Pack("droplets_500", 500, "₹49", 49_000_000, "INR")
+        val mid = Pack("droplets_1200", 1200, "₹99", 99_000_000, "INR")
+        val big = Pack("droplets_3000", 3000, "₹199", 199_000_000, "INR")
+        assertEquals(0, savingPercent(small, small))
+        assertEquals(16, savingPercent(mid, small))
+        assertEquals(32, savingPercent(big, small))
+        // Different currencies can't be compared.
+        assertEquals(0, savingPercent(big.copy(currency = "USD"), small))
+    }
 }
