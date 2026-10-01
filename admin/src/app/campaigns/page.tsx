@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { LINKS, MAX, PushPreview } from '@/components/notify';
+import { countryLabel, LINKS, MAX, PushPreview } from '@/components/notify';
 import { Badge, Button, Card, ErrorBox, Field, formatDate, inputClass, PageHeader, useLoad } from '@/components/ui';
 import { adminFetch } from '@/lib/api';
 
@@ -48,13 +48,58 @@ const STATUS_TONE = { draft: 'slate', scheduled: 'blue', sending: 'amber', sent:
 function describeAudience(a: Audience) {
   const parts: string[] = [];
   if (a.userIds?.length) parts.push(`${a.userIds.length} chosen user${a.userIds.length > 1 ? 's' : ''}`);
-  if (a.countries?.length) parts.push(`in ${a.countries.join(', ')}`);
+  if (a.countries?.length) parts.push(`in ${a.countries.map(countryLabel).join(', ')}`);
   if (a.premium) parts.push(a.premium === 'premium' ? 'Premium only' : 'free users only');
   if (a.activeWithinDays) parts.push(`drank water in the last ${a.activeWithinDays} days`);
   if (a.inactiveForDays) parts.push(`away ${a.inactiveForDays}+ days`);
   if (a.joinedWithinDays) parts.push(`joined in the last ${a.joinedWithinDays} days`);
   if (a.minAppVersion) parts.push(`app version ${a.minAppVersion}+`);
   return parts.length ? parts.join(' · ') : 'Everyone';
+}
+
+/** Countries your active users are in, as toggles; none picked means every country. */
+function CountryPicker({ value, onChange }: { value: string[]; onChange: (codes: string[]) => void }) {
+  const { data } = useLoad(() => adminFetch<{ code: string; users: number }[]>('/campaigns/countries'));
+  const [other, setOther] = useState('');
+  const known = new Set(data?.map((c) => c.code));
+  const toggle = (code: string) => onChange(value.includes(code) ? value.filter((c) => c !== code) : [...value, code]);
+  return (
+    <Field label="Countries" hint={value.length ? 'Only people in the countries picked.' : 'None picked: every country.'}>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {data?.map((c) => (
+          <button
+            key={c.code}
+            type="button"
+            onClick={() => toggle(c.code)}
+            className={`rounded-full px-3 py-1 text-xs font-medium ${value.includes(c.code) ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
+          >
+            {countryLabel(c.code)} · {c.users.toLocaleString()}
+          </button>
+        ))}
+        {value
+          .filter((c) => !known.has(c))
+          .map((c) => (
+            <button key={c} type="button" onClick={() => toggle(c)} className="rounded-full bg-blue-600 px-3 py-1 text-xs font-medium text-white">
+              {countryLabel(c)} ✕
+            </button>
+          ))}
+        <input
+          value={other}
+          onChange={(e) => setOther(e.target.value.replace(/[^a-z]/gi, '').toUpperCase().slice(0, 2))}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && other.length === 2) {
+              e.preventDefault();
+              if (!value.includes(other)) onChange([...value, other]);
+              setOther('');
+            }
+          }}
+          placeholder="Other: code + Enter"
+          className={`${inputClass} w-40`}
+          aria-label="Add a country by its two-letter code"
+        />
+      </div>
+    </Field>
+  );
 }
 
 const num = (v: string) => (v.trim() === '' ? undefined : Number(v));
@@ -64,7 +109,7 @@ function Editor({ start, onSaved, onCancel }: { start: Campaign | null; onSaved:
   const [title, setTitle] = useState(start?.title ?? '');
   const [body, setBody] = useState(start?.body ?? '');
   const [link, setLink] = useState(start?.link ?? 'home');
-  const [countries, setCountries] = useState(a.countries?.join(', ') ?? '');
+  const [countries, setCountries] = useState<string[]>(a.countries ?? []);
   const [premium, setPremium] = useState<string>(a.premium ?? '');
   const [active, setActive] = useState(a.activeWithinDays?.toString() ?? '');
   const [away, setAway] = useState(a.inactiveForDays?.toString() ?? '');
@@ -76,7 +121,7 @@ function Editor({ start, onSaved, onCancel }: { start: Campaign | null; onSaved:
   const [saving, setSaving] = useState(false);
 
   const audience: Audience = {
-    countries: countries.split(/[\s,]+/).filter(Boolean),
+    countries,
     premium: (premium || undefined) as Audience['premium'],
     activeWithinDays: num(active),
     inactiveForDays: num(away),
@@ -140,9 +185,9 @@ function Editor({ start, onSaved, onCancel }: { start: Campaign | null; onSaved:
 
           <h3 className="pt-2 text-sm font-semibold text-slate-800">Who gets it (all that you fill in must match; nothing = everyone)</h3>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Countries" hint="Two-letter codes, e.g. IN, US">
-              <input value={countries} onChange={(e) => setCountries(e.target.value)} className={inputClass} placeholder="IN" />
-            </Field>
+            <div className="sm:col-span-2">
+              <CountryPicker value={countries} onChange={setCountries} />
+            </div>
             <Field label="Premium">
               <select value={premium} onChange={(e) => setPremium(e.target.value)} className={inputClass}>
                 <option value="">Anyone</option>

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Pool } from 'pg';
 import { AuditService } from '../../common/audit/audit.service';
 import { AdminUser } from '../../common/guards/admin-auth.guard';
@@ -123,6 +123,15 @@ export class CampaignsService {
     return this.get(id);
   }
 
+  /** Countries active users are in, with how many, for picking an audience. */
+  async countries() {
+    const { rows } = await this.db.query(
+      `SELECT upper(country) AS code, count(*)::int AS users FROM users
+       WHERE status = 'active' AND country ~ '^[A-Za-z]{2}$' GROUP BY 1 ORDER BY 2 DESC, 1`,
+    );
+    return rows;
+  }
+
   /** How many people match, how many have a phone that gets pushes, and how many it would reach now. */
   async estimate(audience: Audience | undefined) {
     const a = cleanAudience(audience);
@@ -148,7 +157,12 @@ export class CampaignsService {
     const { rows } = await this.db.query('SELECT id FROM users WHERE firebase_uid = $1 OR id = $2::uuid', [ref, UUID.test(ref) ? ref : null]);
     const user = rows[0];
     if (!user) throw new NotFoundException('No user with that ID or Support ID');
-    const delivered = await this.push.sendToUser(user.id, 'campaign_test', message(c), Number(c.id));
+    let delivered: boolean;
+    try {
+      delivered = await this.push.deliver(user.id, 'campaign_test', message(c), Number(c.id));
+    } catch (e) {
+      throw new BadGatewayException(`Couldn't reach Firebase Cloud Messaging: ${e instanceof Error ? e.message : e}`);
+    }
     await this.audit.record({ adminId: admin.id, action: 'campaign.test', target: `campaign:${id}`, after: { userId: user.id, delivered } });
     if (!delivered) throw new BadRequestException("That user's phone can't get pushes (no app installed, or notifications were never set up)");
     return { delivered };

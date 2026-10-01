@@ -47,6 +47,12 @@ export class AdminCampaignsController {
     return this.campaigns.create(body, admin);
   }
 
+  /** Countries with active users, for the audience picker. */
+  @Get('countries')
+  countries() {
+    return this.campaigns.countries();
+  }
+
   /** How many people an audience reaches (before saving). */
   @Post('estimate')
   @HttpCode(200)

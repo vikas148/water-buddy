@@ -97,6 +97,10 @@ describe('campaigns (e2e)', () => {
     expect(c).toMatchObject({ status: 'draft', audience: { countries: ['IN'] }, link: 'shop', sent: 0, createdBy: 'writer@example.com' });
 
     // Ana, Cara and Dan match (Eve is suspended); Cara has no phone; Dan is at the weekly limit.
+    expect((await http().get('/admin/campaigns/countries').set(as('writer')).expect(200)).body).toEqual([
+      { code: 'IN', users: 3 },
+      { code: 'US', users: 1 },
+    ]);
     const estimate = (await http().post('/admin/campaigns/estimate').set(as('writer')).send({ audience: india.audience }).expect(200)).body;
     expect(estimate).toEqual({ matched: 3, reachable: 2, will_get: 1, weeklyLimit: 2 });
 
@@ -231,6 +235,10 @@ describe('campaigns (e2e)', () => {
       const msg = { title: 'Hello', body: 'Testing the pipes', userIds: [ids.ana] };
       const stuck = (await http().post('/admin/users/notify').set(as('helper')).send(msg).expect(200)).body;
       expect(stuck).toMatchObject({ status: 'sending', sent: 0, lastError: expect.stringContaining("Couldn't reach Firebase Cloud Messaging: Credential") });
+
+      // A test send says so straight away.
+      const test = await http().post(`/admin/campaigns/${stuck.id}/test`).set(as('boss')).send({ user: 'ana' }).expect(502);
+      expect(test.body.message).toContain("Couldn't reach Firebase Cloud Messaging");
 
       push.failure = null;
       const done = (await http().post(`/admin/campaigns/${stuck.id}/continue`).set(as('boss')).expect(200)).body;
