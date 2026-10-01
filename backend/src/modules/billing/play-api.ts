@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { google } from 'googleapis';
+import { androidpublisher, auth } from '@googleapis/androidpublisher';
 
 /** What we need to know about a subscription purchase, from purchases.subscriptionsv2.get. */
 export interface PlaySubscription {
@@ -43,9 +43,9 @@ const STATES: Record<string, string> = {
 export class GooglePlayApi extends PlayApi {
   private readonly log = new Logger(GooglePlayApi.name);
   private readonly packageName = process.env.PLAY_PACKAGE_NAME ?? 'com.waterbuddy';
-  private readonly publisher = google.androidpublisher({
+  private readonly publisher = androidpublisher({
     version: 'v3',
-    auth: new google.auth.GoogleAuth({ scopes: ['https://www.googleapis.com/auth/androidpublisher'] }),
+    auth: new auth.GoogleAuth({ scopes: ['https://www.googleapis.com/auth/androidpublisher'] }),
   });
 
   async getSubscription(purchaseToken: string): Promise<PlaySubscription> {
@@ -61,7 +61,7 @@ export class GooglePlayApi extends PlayApi {
       autoRenew: item?.autoRenewingPlan?.autoRenewEnabled ?? false,
       acknowledged: data.acknowledgementState === 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED',
       inTrial: Boolean(phase?.freeTrial) || /trial/i.test(item?.offerDetails?.offerId ?? ''),
-      latestOrderId: data.latestOrderId ?? null,
+      latestOrderId: item?.latestSuccessfulOrderId ?? null,
       linkedPurchaseToken: data.linkedPurchaseToken ?? null,
       startedAt: data.startTime ? new Date(data.startTime) : null,
     };
