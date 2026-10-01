@@ -3,6 +3,7 @@ import { IsIn, IsInt, IsOptional, IsString, MaxLength, MinLength } from 'class-v
 import { CurrentAdmin } from '../../../common/decorators/current-admin.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { AdminAuthGuard, AdminUser } from '../../../common/guards/admin-auth.guard';
+import { AdminLogsService } from '../admin-logs.service';
 import { AdminUsersService, USER_ACTIONS, UserAction } from '../admin-users.service';
 
 class ReasonDto {
@@ -16,7 +17,7 @@ class ActionDto extends ReasonDto {
   @IsIn(USER_ACTIONS)
   action: UserAction;
 
-  /** Droplets for grant-droplets, days for grant-premium. */
+  /** Droplets for grant-droplets and take-droplets, days for grant-premium, hours for debug-on. */
   @IsOptional()
   @IsInt()
   amount?: number;
@@ -34,7 +35,10 @@ class NoteDto {
 @Roles('owner', 'admin', 'support')
 @Controller('admin/users')
 export class AdminUsersController {
-  constructor(private readonly users: AdminUsersService) {}
+  constructor(
+    private readonly users: AdminUsersService,
+    private readonly serverLogs: AdminLogsService,
+  ) {}
 
   @Get()
   search(@Query('q') q?: string, @Query('status') status?: string) {
@@ -46,6 +50,18 @@ export class AdminUsersController {
     return this.users.detail(id);
   }
 
+  /** Timeline of everything on the account; `kinds` filters (water,day,droplets,buddy,payment,billing,friends,error,support,account). */
+  @Get(':id/activity')
+  activity(@Param('id') id: string, @Query('before') before?: string, @Query('kinds') kinds?: string) {
+    return this.users.activity(id, before, kinds);
+  }
+
+  /** This user's server logs (failed requests, and every request while detailed logging is on). */
+  @Get(':id/logs')
+  logs(@Param('id') id: string, @Query('before') before?: string, @Query('level') level?: string) {
+    return this.serverLogs.list({ userId: id, before, level });
+  }
+
   @Post(':id/reveal')
   @HttpCode(200)
   reveal(@Param('id') id: string, @Body() body: ReasonDto, @CurrentAdmin() admin: AdminUser) {
@@ -53,8 +69,8 @@ export class AdminUsersController {
   }
 
   /**
-   * suspend | unsuspend | force-logout | grant-droplets | clear-name | grant-premium | revoke-premium | delete
-   * (delete: owner and admin only).
+   * suspend | unsuspend | force-logout | grant-droplets | take-droplets | clear-name | grant-premium | revoke-premium
+   * | recheck-premium | debug-on | debug-off | delete (delete: owner and admin only).
    */
   @Post(':id/actions')
   @HttpCode(200)

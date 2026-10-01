@@ -2,10 +2,12 @@
 
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { LogList, type LogEntry } from '@/components/log-list';
 import { Badge, Button, Card, ErrorBox, formatDate, inputClass, useLoad, useReasonPrompt } from '@/components/ui';
 import { adminFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { formatMicros } from '@/lib/money';
 
 interface UserDetail {
   id: string;
@@ -19,6 +21,8 @@ interface UserDetail {
   appVersion: number | null;
   goalMl: number | null;
   overlayMode: string;
+  /** Detailed logging is on until then (every request is logged). */
+  debugUntil: string | null;
   activePet: string;
   pets: string[];
   droplets: number;
@@ -41,23 +45,43 @@ interface Billing {
   events: { id: string; event_type: string; received_at: string }[];
   promos: { id: string; expires_at: string; reason: string; created_at: string; revoked_at: string | null; granted_by: string | null }[];
   packs?: { product_id: string; order_id: string | null; droplets: number; refunded_at: string | null; created_at: string }[];
+  payments?: { order_id: string; kind: 'subscription' | 'pack'; product_id: string; plan: string | null; amount_micros: number | null; currency: string | null; charged_at: string; refunded_at: string | null }[];
+  /** Paid in total, refunds left out, per currency (micros). */
+  paid?: Record<string, number>;
 }
 
+const PREMIUM_PRESETS: [number, string][] = [
+  [7, '7 days'],
+  [30, '1 month'],
+  [90, '3 months'],
+  [365, '1 year'],
+  [3650, '10 years'],
+];
+
 function GrantPremium({ onGrant }: { onGrant: (days: number) => void }) {
-  const [days, setDays] = useState('30');
+  const [days, setDays] = useState('');
   const n = Number(days);
   return (
-    <div className="flex gap-2">
-      <input value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ''))} className={`${inputClass} w-20`} aria-label="Days" />
-      <Button disabled={!n || n > 366} onClick={() => onGrant(n)}>
-        Give Premium for {n || '…'} days
-      </Button>
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-1.5">
+        {PREMIUM_PRESETS.map(([d, label]) => (
+          <Button key={d} onClick={() => onGrant(d)}>
+            {label}
+          </Button>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <input value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ''))} placeholder="Days" className={`${inputClass} w-24`} aria-label="Days" />
+        <Button disabled={!n || n > 3650} onClick={() => onGrant(n)}>
+          Give {n || '…'} days
+        </Button>
+      </div>
     </div>
   );
 }
 
 /** Premium status, how they got it, and the payment trail. Refunds happen in Play Console. */
-function PremiumCard({ billing, onGrant, onRevoke }: { billing: Billing; onGrant: (days: number) => void; onRevoke: () => void }) {
+function PremiumCard({ billing, onGrant, onRevoke, onRecheck }: { billing: Billing; onGrant: (days: number) => void; onRevoke: () => void; onRecheck: () => void }) {
   const e = billing.entitlement;
   const activePromo = billing.promos.some((p) => !p.revoked_at && new Date(p.expires_at) > new Date());
   return (
@@ -90,6 +114,32 @@ function PremiumCard({ billing, onGrant, onRevoke }: { billing: Billing; onGrant
                   since {formatDate(s.created_at)} · ends {formatDate(s.expires_at)}
                   {s.latest_order_id && ` · ${s.latest_order_id}`}
                 </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {!!billing.payments?.length && (
+        <>
+          <h3 className="mt-4 mb-1 text-sm text-slate-600">
+            Payments
+            {billing.paid && Object.keys(billing.paid).length > 0 && (
+              <span className="ml-2 text-slate-900">
+                {Object.entries(billing.paid)
+                  .map(([c, v]) => formatMicros(v, c, 2))
+                  .join(' + ')}{' '}
+                in total
+              </span>
+            )}
+          </h3>
+          <ul className="space-y-1 text-xs">
+            {billing.payments.map((p) => (
+              <li key={p.order_id} className="flex flex-wrap gap-2">
+                <span className="w-24 text-slate-500">{new Date(p.charged_at).toLocaleDateString()}</span>
+                <span>{p.kind === 'pack' ? p.product_id : `Premium ${p.plan ?? ''}`}</span>
+                <span className="tabular-nums">{formatMicros(p.amount_micros, p.currency, 2)}</span>
+                {p.refunded_at && <Badge tone="red">refunded</Badge>}
+                <span className="font-mono text-slate-500">{p.order_id}</span>
               </li>
             ))}
           </ul>
@@ -142,29 +192,153 @@ function PremiumCard({ billing, onGrant, onRevoke }: { billing: Billing; onGrant
           </ul>
         </details>
       )}
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <GrantPremium onGrant={onGrant} />
+      <h3 className="mt-4 mb-2 text-sm text-slate-600">Give Premium (free, as a promo)</h3>
+      <GrantPremium onGrant={onGrant} />
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {billing.subscriptions.length > 0 && <Button onClick={onRecheck}>Re-check with Google Play</Button>}
         {activePromo && (
           <Button variant="ghost" onClick={onRevoke}>
             Take back promo
           </Button>
         )}
       </div>
-      <p className="mt-2 text-xs text-slate-500">A promo never charges them. To refund a Play subscription, use Play Console → Order management.</p>
+      <p className="mt-2 text-xs text-slate-500">
+        A promo never charges them. &quot;Re-check&quot; asks Google Play about their subscription right now (when they say they paid but have no Premium).
+        To refund, use Play Console → Order management.
+      </p>
     </Card>
   );
 }
 
-function GrantDroplets({ onGrant }: { onGrant: (amount: number) => void }) {
+function GrantDroplets({ balance, onGrant, onTake }: { balance: number; onGrant: (amount: number) => void; onTake: (amount: number) => void }) {
   const [amount, setAmount] = useState('');
   const n = Number(amount);
   return (
-    <div className="mt-3 flex gap-2">
+    <div className="mt-3 flex flex-wrap gap-2">
       <input value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} placeholder="Droplets" className={`${inputClass} w-28`} />
       <Button disabled={!n || n > 5000} onClick={() => onGrant(n)}>
-        Grant Droplets
+        Give
+      </Button>
+      <Button variant="ghost" disabled={!n || n > balance} onClick={() => onTake(n)}>
+        Take back
       </Button>
     </div>
+  );
+}
+
+const KINDS: { key: string; label: string }[] = [
+  { key: 'water', label: 'Water' },
+  { key: 'day', label: 'Days' },
+  { key: 'droplets', label: 'Droplets' },
+  { key: 'buddy', label: 'Buddies' },
+  { key: 'payment,billing', label: 'Payments' },
+  { key: 'friends', label: 'Friends' },
+  { key: 'error', label: 'Errors' },
+  { key: 'support,account', label: 'Support' },
+];
+
+const kindTone: Record<string, 'slate' | 'green' | 'amber' | 'red' | 'blue'> = {
+  water: 'blue',
+  day: 'slate',
+  droplets: 'blue',
+  buddy: 'green',
+  payment: 'green',
+  billing: 'green',
+  friends: 'slate',
+  error: 'red',
+  support: 'amber',
+  account: 'slate',
+};
+
+interface ActivityItem {
+  at: string;
+  kind: string;
+  title: string;
+  detail: string | null;
+}
+
+/** Everything that happened on the account, newest first, to see what a user is talking about. */
+function Activity({ userId }: { userId: string }) {
+  const [kinds, setKinds] = useState<string[]>([]);
+  const [items, setItems] = useState<ActivityItem[]>([]);
+  const [next, setNext] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(
+    async (before?: string) => {
+      const params = new URLSearchParams({ ...(kinds.length ? { kinds: kinds.join(',') } : {}), ...(before ? { before } : {}) });
+      try {
+        const r = await adminFetch<{ items: ActivityItem[]; nextBefore: string | null }>(`/users/${userId}/activity?${params}`);
+        setItems((old) => (before ? [...old, ...r.items] : r.items));
+        setNext(r.nextBefore);
+        setError(null);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Could not load');
+      }
+    },
+    [userId, kinds],
+  );
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const toggle = (k: string) => setKinds((ks) => (ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k]));
+
+  return (
+    <section className="mt-6">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h2 className="mr-auto text-lg font-semibold text-slate-800">Activity</h2>
+        {KINDS.map((k) => (
+          <button
+            key={k.key}
+            onClick={() => toggle(k.key)}
+            className={`rounded-full px-3 py-1 text-xs font-medium ${kinds.includes(k.key) ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'}`}
+          >
+            {k.label}
+          </button>
+        ))}
+      </div>
+      <ErrorBox error={error} />
+      <Card className="p-0">
+        <ul className="divide-y divide-slate-100 text-sm">
+          {items.length === 0 && <li className="px-5 py-3 text-slate-500">Nothing yet.</li>}
+          {items.map((i, n) => (
+            <li key={`${i.at}-${n}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-2">
+              <span className="w-36 shrink-0 text-xs text-slate-500 tabular-nums">{new Date(i.at).toLocaleString()}</span>
+              <Badge tone={kindTone[i.kind] ?? 'slate'}>{i.kind}</Badge>
+              <span className="text-slate-800">{i.title}</span>
+              {i.detail && <span className="min-w-0 flex-1 text-slate-500">{i.detail}</span>}
+            </li>
+          ))}
+        </ul>
+      </Card>
+      {next && (
+        <div className="mt-3 text-center">
+          <Button onClick={() => load(next)}>Load older</Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** This user's server logs: failed requests always, every request while detailed logging is on. */
+function UserLogs({ userId, refreshKey }: { userId: string; refreshKey: string | null }) {
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    adminFetch<LogEntry[]>(`/users/${userId}/logs`)
+      .then((l) => {
+        setLogs(l);
+        setError(null);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'Could not load'));
+  }, [userId, refreshKey]);
+  return (
+    <section className="mt-6">
+      <h2 className="mb-2 text-lg font-semibold text-slate-800">Server logs</h2>
+      <ErrorBox error={error} />
+      <LogList logs={logs} showUser={false} empty="No failed requests from this user in the last 30 days." />
+    </section>
   );
 }
 
@@ -246,6 +420,7 @@ export default function UserDetailPage() {
           <div className="mt-2 mb-6 flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-semibold text-slate-900">{revealed?.name ?? u.name ?? 'No name'}</h1>
             <Badge tone={tone(u.status)}>{u.status}</Badge>
+            {u.debugUntil && <Badge tone="blue">detailed logging until {new Date(u.debugUntil).toLocaleString()}</Badge>}
             <span className="font-mono text-xs text-slate-500">{u.id}</span>
           </div>
           <div className="grid gap-4 lg:grid-cols-2">
@@ -305,12 +480,17 @@ export default function UserDetailPage() {
                   </Link>
                 )}
               </Row>
-              <GrantDroplets onGrant={(amount) => act('grant-droplets', `Give ${amount} Droplets?`, 'They show up in their Collection straight away.', false, amount)} />
+              <GrantDroplets
+                balance={u.droplets}
+                onGrant={(amount) => act('grant-droplets', `Give ${amount} Droplets?`, 'They show up in their Collection straight away.', false, amount)}
+                onTake={(amount) => act('take-droplets', `Take back ${amount} Droplets?`, 'For example ones given by mistake. Their balance never goes below zero.', false, amount)}
+              />
             </Card>
             <PremiumCard
               billing={u.billing}
               onGrant={(days) => act('grant-premium', `Give ${days} days of Premium?`, 'Free, for example to make up for a problem. If they also subscribe, Premium lasts until the later end date.', false, days)}
               onRevoke={() => act('revoke-premium', 'Take back their promo Premium?', 'Their Play subscription, if any, is not affected.')}
+              onRecheck={() => act('recheck-premium', 'Re-check with Google Play?', 'Asks Play about their subscriptions now and updates Premium to match.')}
             />
             <Card>
               <h2 className="mb-3 font-medium">Actions</h2>
@@ -324,6 +504,17 @@ export default function UserDetailPage() {
                   Force logout
                 </Button>
                 <Button onClick={() => act('clear-name', 'Clear their name?', 'Friends see "A friend" until they pick a new one.')}>Clear name</Button>
+                {u.debugUntil ? (
+                  <Button onClick={() => act('debug-off', 'Turn detailed logging off?', 'Only failed requests are logged again.')}>Turn detailed logging off</Button>
+                ) : (
+                  <Button
+                    onClick={() =>
+                      act('debug-on', 'Log every request from them for 24 hours?', 'To see exactly what their app does while you help them. Shows under Server logs below.', false, 24)
+                    }
+                  >
+                    Detailed logging (24 h)
+                  </Button>
+                )}
                 {(role === 'owner' || role === 'admin') && (
                   <Button variant="danger" onClick={() => act('delete', 'Delete this account and all its data?', 'This cannot be undone.', true)}>
                     Delete account
@@ -368,6 +559,8 @@ export default function UserDetailPage() {
               </ul>
             </Card>
           </section>
+          <Activity userId={u.id} />
+          <UserLogs userId={u.id} refreshKey={u.debugUntil} />
         </>
       )}
       {dialog}

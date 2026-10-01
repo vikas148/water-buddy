@@ -4,6 +4,7 @@ import { DatabaseModule } from './infra/database/database.module';
 import { FirebaseModule } from './infra/firebase/token-verifier';
 import { StorageModule } from './infra/storage/object-storage';
 import { AuditModule } from './common/audit/audit.service';
+import { ServerLogsModule } from './common/server-logs/server-logs.service';
 import { ArtModule } from './modules/art/art.module';
 import { RedisModule } from './infra/redis/redis.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -28,6 +29,7 @@ import { LegalModule } from './modules/legal/legal.controller';
     FirebaseModule,
     StorageModule,
     AuditModule,
+    ServerLogsModule,
     ArtModule,
     RedisModule,
     AuthModule,

@@ -40,7 +40,7 @@ export default function UsersPage() {
           setQuery(q.trim());
         }}
       >
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="User ID, Firebase UID or name" className={`${inputClass} max-w-md`} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="User ID, Support ID, name or Play order (GPA.…)" className={`${inputClass} max-w-md`} />
         <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
           <option value="">Any status</option>
           <option value="active">Active</option>

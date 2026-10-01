@@ -79,7 +79,7 @@ export class AdminBillingService {
 
   /** Premium status and payment history on a user's admin page. */
   async userBilling(userId: string) {
-    const [entitlement, subs, events, promos, packs] = await Promise.all([
+    const [entitlement, subs, events, promos, packs, payments] = await Promise.all([
       this.billing.entitlement(userId),
       this.db.query(
         'SELECT product_id, base_plan, state, expires_at, auto_renew, in_trial, latest_order_id, created_at FROM subscriptions WHERE user_id = $1 ORDER BY created_at DESC',
@@ -95,19 +95,37 @@ export class AdminBillingService {
         'SELECT product_id, order_id, droplets, price_micros, currency, refunded_at, created_at FROM product_purchases WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50',
         [userId],
       ),
+      this.db.query(
+        `SELECT order_id, kind, product_id, plan, amount_micros, currency, charged_at, refunded_at
+         FROM payments WHERE user_id = $1 ORDER BY charged_at DESC LIMIT 100`,
+        [userId],
+      ),
     ]);
+    // What they've paid in total (refunds left out), per currency.
+    const paid: Record<string, number> = {};
+    for (const p of payments.rows) if (!p.refunded_at && p.amount_micros != null) paid[p.currency ?? '?'] = (paid[p.currency ?? '?'] ?? 0) + Number(p.amount_micros);
     return {
       entitlement,
       subscriptions: subs.rows,
       events: events.rows.map((e) => ({ ...e, id: String(e.id) })),
       promos: promos.rows.map((p) => ({ ...p, id: String(p.id) })),
       packs: packs.rows.map((p) => ({ ...p, price_micros: p.price_micros == null ? null : Number(p.price_micros) })),
+      payments: payments.rows.map((p) => ({ ...p, amount_micros: p.amount_micros == null ? null : Number(p.amount_micros) })),
+      paid,
     };
   }
 
-  /** Temporary Premium (support compensation, creators) as a promo, never a fake purchase. */
+  /** "Re-check with Google Play": asks Play about this user's subscriptions right now. */
+  async recheck(userId: string, reason: string, admin: AdminUser) {
+    const result = await this.billing.recheckUser(userId);
+    await this.audit.record({ adminId: admin.id, action: 'user.recheck-premium', target: `user:${userId}`, reason, after: result });
+    this.appConfig.invalidate();
+    return result;
+  }
+
+  /** Premium as a promo (support compensation, creators, the team), never a fake purchase. Up to 10 years. */
   async grantPremium(userId: string, days: number, reason: string, admin: AdminUser) {
-    if (!Number.isInteger(days) || days < 1 || days > 366) throw new BadRequestException('Days: 1 to 366');
+    if (!Number.isInteger(days) || days < 1 || days > 3650) throw new BadRequestException('Days: 1 to 3650');
     const exists = await this.db.query('SELECT 1 FROM users WHERE id = $1', [userId]);
     if (!exists.rows[0]) throw new NotFoundException('No such user');
     const { rows } = await this.db.query(

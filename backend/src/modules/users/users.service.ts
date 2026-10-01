@@ -35,8 +35,8 @@ const COLUMNS: Record<keyof ProfilePatch, string> = {
 
 /**
  * Tables holding a user's data, deleted with the account. Payment records
- * (subscriptions, billing_events) are kept: Play and tax rules require them, and they
- * hold no profile data.
+ * (subscriptions, billing_events, product_purchases, payments) are kept: Play and tax rules
+ * require them, and they hold no profile data.
  */
 const USER_TABLES = [
   'DELETE FROM drink_logs WHERE user_id = $1',
@@ -51,6 +51,7 @@ const USER_TABLES = [
   'DELETE FROM notification_sends WHERE user_id = $1',
   'DELETE FROM reports WHERE reporter = $1 OR reported = $1',
   'DELETE FROM experiment_assignments WHERE user_id = $1',
+  'DELETE FROM server_logs WHERE user_id = $1',
   'DELETE FROM users WHERE id = $1', // devices and support notes go with it (ON DELETE CASCADE)
 ];
 

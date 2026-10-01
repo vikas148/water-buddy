@@ -24,7 +24,25 @@ function niceMax(max: number) {
  * One series of columns over days. Thin columns with rounded tops on a single baseline,
  * hairline gridlines, a tooltip per column and a table view (see the dataviz skill).
  */
-export function ColumnChart({ title, points, unit, color = '#2563eb' }: { title: string; points: Point[]; unit: string; color?: string }) {
+export function ColumnChart({
+  title,
+  points,
+  unit,
+  color = '#2563eb',
+  period = 'Day',
+  axisLabel = (label: string) => label.slice(5),
+  format = (v: number) => v.toLocaleString(),
+}: {
+  title: string;
+  points: Point[];
+  unit: string;
+  color?: string;
+  /** What one column is: "Day", "Month", "Hour". */
+  period?: string;
+  /** The short label under the axis. */
+  axisLabel?: (label: string) => string;
+  format?: (value: number) => string;
+}) {
   const [hover, setHover] = useState<number | null>(null);
   const [table, setTable] = useState(false);
   const width = 640;
@@ -49,7 +67,7 @@ export function ColumnChart({ title, points, unit, color = '#2563eb' }: { title:
           <table className="w-full text-sm tabular-nums">
             <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500">
               <tr>
-                <th className="px-3 py-1.5 font-medium">Day</th>
+                <th className="px-3 py-1.5 font-medium">{period}</th>
                 <th className="px-3 py-1.5 text-right font-medium">{unit}</th>
               </tr>
             </thead>
@@ -57,7 +75,7 @@ export function ColumnChart({ title, points, unit, color = '#2563eb' }: { title:
               {[...points].reverse().map((p) => (
                 <tr key={p.label} className="border-t border-slate-100">
                   <td className="px-3 py-1">{p.label}</td>
-                  <td className="px-3 py-1 text-right">{p.value.toLocaleString()}</td>
+                  <td className="px-3 py-1 text-right">{format(p.value)}</td>
                 </tr>
               ))}
             </tbody>
@@ -65,12 +83,12 @@ export function ColumnChart({ title, points, unit, color = '#2563eb' }: { title:
         </div>
       ) : (
         <div className="relative">
-          <svg viewBox={`0 0 ${width} ${HEIGHT}`} className="w-full" role="img" aria-label={`${title}, last ${points.length} days`}>
+          <svg viewBox={`0 0 ${width} ${HEIGHT}`} className="w-full" role="img" aria-label={`${title}, ${points.length} ${period.toLowerCase()}s`}>
             {ticks.map((t) => (
               <g key={t}>
                 <line x1={LEFT} x2={width} y1={y(t)} y2={y(t)} stroke="#e2e8f0" strokeWidth={1} />
                 <text x={LEFT - 6} y={y(t)} textAnchor="end" dominantBaseline="middle" className="fill-slate-500 text-[10px] tabular-nums">
-                  {t.toLocaleString()}
+                  {format(t)}
                 </text>
               </g>
             ))}
@@ -96,7 +114,7 @@ export function ColumnChart({ title, points, unit, color = '#2563eb' }: { title:
             })}
             {[0, Math.floor(points.length / 2), points.length - 1].filter((i, n, a) => points[i] && a.indexOf(i) === n).map((i) => (
               <text key={i} x={LEFT + i * slot + slot / 2} y={HEIGHT - 6} textAnchor="middle" className="fill-slate-500 text-[10px]">
-                {points[i].label.slice(5)}
+                {axisLabel(points[i].label)}
               </text>
             ))}
           </svg>
@@ -105,7 +123,7 @@ export function ColumnChart({ title, points, unit, color = '#2563eb' }: { title:
               className="pointer-events-none absolute -translate-x-1/2 rounded-lg bg-slate-900 px-2 py-1 text-xs whitespace-nowrap text-white shadow"
               style={{ left: `${((LEFT + hover * slot + slot / 2) / width) * 100}%`, top: 0 }}
             >
-              {points[hover].label}: <span className="font-semibold">{points[hover].value.toLocaleString()}</span> {unit}
+              {points[hover].label}: <span className="font-semibold">{format(points[hover].value)}</span> {unit}
             </div>
           )}
         </div>

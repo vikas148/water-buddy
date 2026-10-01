@@ -40,6 +40,9 @@ export class FirebaseAuthGuard implements CanActivate {
     }
 
     const user = (await this.findUser(uid)) ?? (await this.createUser(uid));
+    // For the server logs (admin panel), also when the request is refused below.
+    req.logUserId = user.id;
+    req.debugUntil = user.debug_until ?? null;
     if (user.status !== 'active') throw new ForbiddenException(`Account is ${user.status}`);
 
     req.user = { id: user.id, firebaseUid: uid } satisfies AuthUser;
@@ -47,7 +50,7 @@ export class FirebaseAuthGuard implements CanActivate {
   }
 
   private async findUser(uid: string) {
-    const { rows } = await this.db.query<UserRow>('SELECT id, status FROM users WHERE firebase_uid = $1', [uid]);
+    const { rows } = await this.db.query<UserRow>('SELECT id, status, debug_until FROM users WHERE firebase_uid = $1', [uid]);
     return rows[0];
   }
 
@@ -64,4 +67,5 @@ export class FirebaseAuthGuard implements CanActivate {
 interface UserRow {
   id: string;
   status: string;
+  debug_until?: Date | null;
 }

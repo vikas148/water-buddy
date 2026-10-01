@@ -18,6 +18,10 @@ export const USER_ACTIONS = [
   'clear-name',
   'grant-premium',
   'revoke-premium',
+  'recheck-premium',
+  'take-droplets',
+  'debug-on',
+  'debug-off',
 ] as const;
 export type UserAction = (typeof USER_ACTIONS)[number];
 
@@ -42,8 +46,10 @@ export class AdminUsersService {
     private readonly billing: AdminBillingService,
   ) {}
 
+  /** By user ID, Support ID (Firebase UID), name, or a Google Play order number from a receipt (GPA.…). */
   async search(q: string | undefined, status: string | undefined) {
     const term = q?.trim() || null;
+    const order = term && /^GPA\./i.test(term) ? term.toUpperCase() : null;
     const { rows } = await this.db.query(
       `SELECT u.id, u.name, u.country, u.status, u.created_at, u.last_seen_at, u.app_version,
               (SELECT count(*) FROM drink_logs d WHERE d.user_id = u.id AND d.deleted_at IS NULL)::int AS logs
@@ -51,12 +57,17 @@ export class AdminUsersService {
        WHERE ($1::text IS NULL
               OR u.id = $2::uuid
               OR u.firebase_uid = $1
-              OR u.name ILIKE '%' || $1 || '%')
+              OR u.name ILIKE '%' || $1 || '%'
+              -- A receipt shows the first order; renewals add "..0", "..1" to it.
+              OR ($4::text IS NOT NULL AND u.id IN (
+                    SELECT user_id FROM payments WHERE upper(order_id) LIKE $4 || '%'
+                    UNION SELECT user_id FROM subscriptions WHERE upper(latest_order_id) LIKE $4 || '%'
+                    UNION SELECT user_id FROM product_purchases WHERE upper(order_id) LIKE $4 || '%')))
          AND ($3::text IS NULL OR u.status = $3)
        ORDER BY u.created_at DESC
        LIMIT 50`,
       // The ID goes in its own parameter: casting arbitrary search text to uuid would fail.
-      [term, term !== null && UUID.test(term) ? term : null, status || null],
+      [term, term !== null && UUID.test(term) ? term : null, status || null, order],
     );
     return rows.map((r) => ({
       id: r.id,
@@ -128,6 +139,7 @@ export class AdminUsersService {
       appVersion: u.app_version,
       goalMl: u.goal_ml,
       overlayMode: u.overlay_mode,
+      debugUntil: u.debug_until && new Date(u.debug_until) > new Date() ? u.debug_until : null,
       activePet: u.active_pet,
       pets: ['olli', ...(s.pets ?? [])],
       droplets,
@@ -182,6 +194,23 @@ export class AdminUsersService {
       case 'revoke-premium':
         await this.billing.revokePremium(id, reason, admin);
         break;
+      case 'recheck-premium':
+        await this.billing.recheck(id, reason, admin);
+        break;
+      case 'take-droplets':
+        await this.takeDroplets(id, amount ?? 0, reason, admin);
+        break;
+      case 'debug-on': {
+        const hours = amount ?? 24;
+        if (!Number.isInteger(hours) || hours < 1 || hours > 72) throw new BadRequestException('Hours: 1 to 72');
+        const { rows } = await this.db.query('UPDATE users SET debug_until = now() + make_interval(hours => $2) WHERE id = $1 RETURNING debug_until', [id, hours]);
+        await this.audit.record({ adminId: admin.id, action: 'user.debug-on', target: `user:${id}`, reason, after: { until: rows[0].debug_until } });
+        break;
+      }
+      case 'debug-off':
+        await this.db.query('UPDATE users SET debug_until = NULL WHERE id = $1', [id]);
+        await this.audit.record({ adminId: admin.id, action: 'user.debug-off', target: `user:${id}`, reason });
+        break;
       case 'delete':
         // Recorded first: after deletion there is nothing left to point at.
         await this.audit.record({ adminId: admin.id, action: 'user.delete', target: `user:${id}`, reason, before: { status: u.status, createdAt: u.created_at } });
@@ -189,6 +218,97 @@ export class AdminUsersService {
         return { deleted: true };
     }
     return this.detail(id);
+  }
+
+  /** Takes Droplets back (for example ones given by mistake); never below zero. */
+  private async takeDroplets(id: string, amount: number, reason: string, admin: AdminUser) {
+    if (!Number.isInteger(amount) || amount < 1 || amount > 100_000) throw new BadRequestException('Amount: 1 to 100,000 Droplets');
+    const client = await this.db.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`wallet:${id}`]);
+      const balance = await this.progress.balance(id, client);
+      if (amount > balance) throw new BadRequestException(`They only have ${balance} Droplets`);
+      await client.query("INSERT INTO wallet_txns (user_id, delta, reason, ref) VALUES ($1, $2, 'admin_take', $3)", [id, -amount, admin.email]);
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+    await this.audit.record({ adminId: admin.id, action: 'user.take-droplets', target: `user:${id}`, reason, after: { amount } });
+  }
+
+  /**
+   * Everything that happened to one account, newest first: water logged and removed, daily totals,
+   * Droplets, buddies, purchases, Premium changes, friends, errors the app hit, and support's actions.
+   * Page with `before` (the time of the last item you got).
+   */
+  async activity(id: string, before: string | undefined, kinds: string | undefined) {
+    await this.row(id);
+    const at = before && !Number.isNaN(Date.parse(before)) ? new Date(before) : null;
+    const wanted = (kinds ?? '').split(',').filter(Boolean);
+    const per = 100;
+    const { rows } = await this.db.query(
+      `WITH u AS (SELECT tz, created_at FROM users WHERE id = $1),
+       lim AS (SELECT COALESCE($2::timestamptz, 'infinity') AS before)
+       SELECT * FROM (
+         (SELECT d.logged_at AS at, 'water' AS kind, 'Logged ' || d.amount_ml || ' ml' AS title,
+                 CASE WHEN d.deleted_at IS NOT NULL THEN 'removed later' WHEN d.source <> 'app' THEN 'from ' || d.source END AS detail
+          FROM drink_logs d, lim WHERE d.user_id = $1 AND d.logged_at < lim.before ORDER BY d.logged_at DESC LIMIT $3)
+         UNION ALL
+         (SELECT d.deleted_at, 'water', 'Removed ' || d.amount_ml || ' ml',
+                 'logged ' || to_char(d.logged_at AT TIME ZONE u.tz, 'DD Mon HH24:MI')
+          FROM drink_logs d, u, lim WHERE d.user_id = $1 AND d.deleted_at IS NOT NULL AND d.deleted_at < lim.before
+          ORDER BY d.deleted_at DESC LIMIT $3)
+         UNION ALL
+         (SELECT ((t.day + 1)::timestamp AT TIME ZONE u.tz) - interval '1 second', 'day',
+                 'Day total ' || t.total_ml || ' of ' || t.goal_ml || ' ml', CASE WHEN t.met THEN 'goal reached' ELSE 'goal missed' END
+          FROM daily_totals t, u, lim WHERE t.user_id = $1 AND ((t.day + 1)::timestamp AT TIME ZONE u.tz) - interval '1 second' < lim.before
+          ORDER BY t.day DESC LIMIT $3)
+         UNION ALL
+         (SELECT w.created_at, 'droplets', CASE WHEN w.delta > 0 THEN '+' ELSE '' END || w.delta || ' Droplets',
+                 w.reason || COALESCE(' · ' || w.ref, '')
+          FROM wallet_txns w, lim WHERE w.user_id = $1 AND w.created_at < lim.before ORDER BY w.created_at DESC LIMIT $3)
+         UNION ALL
+         (SELECT up.acquired_at, 'buddy', 'Adopted ' || p.name, NULL
+          FROM user_pets up JOIN pets p ON p.id = up.pet_id, lim WHERE up.user_id = $1 AND up.acquired_at < lim.before
+          ORDER BY up.acquired_at DESC LIMIT $3)
+         UNION ALL
+         (SELECT p.charged_at, 'payment',
+                 CASE p.kind WHEN 'pack' THEN 'Bought ' || p.product_id ELSE 'Paid for Premium ' || COALESCE(p.plan, p.product_id) END,
+                 p.order_id || COALESCE(' · ' || to_char(p.amount_micros / 1e6, 'FM999999990.00') || ' ' || p.currency, '')
+                   || CASE WHEN p.refunded_at IS NOT NULL THEN ' · refunded' ELSE '' END
+          FROM payments p, lim WHERE p.user_id = $1 AND p.charged_at < lim.before ORDER BY p.charged_at DESC LIMIT $3)
+         UNION ALL
+         (SELECT b.received_at, 'billing', 'Google Play: ' || replace(b.event_type, '_', ' '), NULL
+          FROM billing_events b, lim WHERE b.user_id = $1 AND b.received_at < lim.before ORDER BY b.received_at DESC LIMIT $3)
+         UNION ALL
+         (SELECT f.created_at, 'friends', CASE f.status WHEN 'accepted' THEN 'Became friends with someone' ELSE 'Friend request (' || f.status || ')' END, NULL
+          FROM friendships f, lim WHERE (f.user_a = $1 OR f.user_b = $1) AND f.created_at < lim.before ORDER BY f.created_at DESC LIMIT $3)
+         UNION ALL
+         (SELECT n.created_at, 'friends', CASE WHEN n.from_user = $1 THEN 'Sent a nudge' ELSE 'Got a nudge' END, NULL
+          FROM nudges n, lim WHERE (n.from_user = $1 OR n.to_user = $1) AND n.created_at < lim.before ORDER BY n.created_at DESC LIMIT $3)
+         UNION ALL
+         (SELECT l.at, 'error', COALESCE(l.status || ' ', '') || COALESCE(l.method || ' ' || l.route, l.source), l.message
+          FROM server_logs l, lim WHERE l.user_id = $1 AND l.level <> 'info' AND l.at < lim.before ORDER BY l.at DESC LIMIT $3)
+         UNION ALL
+         (SELECT a.at, 'support', replace(a.action, 'user.', 'Support: '), COALESCE(a.reason, '') || COALESCE(' · ' || ad.email, '')
+          FROM audit_log a LEFT JOIN admin_users ad ON ad.id = a.admin_id, lim WHERE a.target = 'user:' || $1 AND a.at < lim.before
+          ORDER BY a.at DESC LIMIT $3)
+         UNION ALL
+         (SELECT u.created_at, 'account', 'Joined', NULL FROM u, lim WHERE u.created_at < lim.before)
+       ) events
+       WHERE ($4::text[] IS NULL OR kind = ANY($4))
+       ORDER BY at DESC LIMIT $3`,
+      [id, at, per, wanted.length ? wanted : null],
+    );
+    return {
+      items: rows.map((r) => ({ at: r.at, kind: r.kind, title: r.title, detail: r.detail })),
+      // Older items exist when a full page came back.
+      nextBefore: rows.length === per ? rows[rows.length - 1].at : null,
+    };
   }
 
   async addNote(id: string, text: string, admin: AdminUser) {

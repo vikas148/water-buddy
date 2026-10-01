@@ -4,6 +4,11 @@ import Link from 'next/link';
 import { ColumnChart } from '@/components/column-chart';
 import { Card, ErrorBox, PageHeader, useLoad } from '@/components/ui';
 import { adminFetch } from '@/lib/api';
+import { formatMoney, type Money } from '@/lib/money';
+
+interface RevenueNow {
+  now: { mrr: Money; arr: Money; paying: number; trials: number; revenueLast12Months: Money };
+}
 
 interface Dashboard {
   totalUsers: number;
@@ -34,12 +39,13 @@ const pct = (v: number | null) => (v === null ? '—' : `${v}%`);
 
 export default function DashboardPage() {
   const { data, error } = useLoad(() => adminFetch<Dashboard>('/dashboard'));
+  const { data: revenue } = useLoad(() => adminFetch<RevenueNow>('/revenue?months=2'));
 
   return (
     <div className="max-w-6xl">
       <PageHeader title="Dashboard">
-        Live from the database, in UTC days. &quot;Active&quot; means the person logged water that day. Crash-free rate and revenue
-        will come from Crashlytics and Google Play once they are connected.
+        Live from the database, in UTC days. &quot;Active&quot; means the person logged water that day. Revenue in detail (MRR, ARR,
+        churn, exports) is under <Link href="/revenue" className="text-blue-700 hover:underline">Revenue &amp; growth</Link>.
       </PageHeader>
       <ErrorBox error={error} />
       {!data && !error && <p className="text-slate-500">Loading…</p>}
@@ -57,6 +63,14 @@ export default function DashboardPage() {
             <Stat label="Feature flags on" value={`${data.flags.on} of ${data.flags.total}`} note="see Feature launches" />
             <Stat label="Suspended accounts" value={n(data.suspended)} />
           </div>
+          {revenue && (
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Stat label="MRR" value={formatMoney(revenue.now.mrr).primary} note={formatMoney(revenue.now.mrr).secondary ?? 'monthly recurring revenue'} />
+              <Stat label="ARR" value={formatMoney(revenue.now.arr).primary} note="MRR × 12" />
+              <Stat label="Paying subscribers" value={n(revenue.now.paying)} note={`${n(revenue.now.trials)} in free trial`} />
+              <Stat label="Revenue, last 12 months" value={formatMoney(revenue.now.revenueLast12Months).primary} note="after refunds" />
+            </div>
+          )}
           <div className="mt-6 grid gap-4 lg:grid-cols-2">
             <Card>
               <ColumnChart title="Active users per day" unit="users" points={data.series.map((d) => ({ label: d.day, value: d.activeUsers }))} />

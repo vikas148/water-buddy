@@ -28,3 +28,14 @@ Workers (`backend/src/workers`): `push`, `billing`, `streaks`, `maintenance`.
 ## Admin panel (`admin/src/app`)
 
 One route per module in the guide: dashboard, features, experiments, users, payments, pets, messages, campaigns, moderation, config, admins.
+
+- **Revenue & growth** (`/revenue`): MRR, ARR, churn, ARPPU, LTV, revenue by month and retention by signup month, all
+  worked out from the `payments` ledger (one row per Google Play order: each subscription charge, renewal and Droplet
+  pack; refunds marked). Billing adds a row whenever it sees a new paid order ID, from verify, a Play notification or
+  the nightly check. CSV exports of the months and of the ledger; definitions are on the page.
+- **Server logs** (`/logs`): failed requests (4xx, 5xx) with route, user and app version, warnings and errors the
+  server logs (`ServerLogger`), and per-route traffic per hour (`api_stats`). Support can turn on detailed logging for
+  one user (every request, up to 3 days). Kept 30 days (traffic 90). See `backend/src/common/server-logs`.
+- **User page** (`/users/[id]`): activity timeline (water, days, Droplets, buddies, payments, friends, errors, support
+  actions), that user's server logs, Premium presets up to 10 years, "Re-check with Google Play", taking Droplets back.
+  Users are found by ID, Support ID, name or Play order number.

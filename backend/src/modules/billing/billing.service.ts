@@ -19,6 +19,11 @@ export const DROPLET_PACKS: Record<string, number> = Object.fromEntries(
     .map(([id, n]) => [id, Number(n)]),
 );
 
+/** Months one charge of a base plan pays for: yearly plans 12, everything else 1. */
+export function periodMonths(basePlan: string | null | undefined): number {
+  return /year|annual/i.test(basePlan ?? '') ? 12 : 1;
+}
+
 export interface Entitlement {
   premium: boolean;
   /** When Premium ends if nothing renews it; null when it doesn't end (or there's none). */
@@ -149,7 +154,27 @@ export class BillingService {
     if (sub.linkedPurchaseToken) {
       await this.db.query("UPDATE subscriptions SET state = 'replaced', updated_at = now() WHERE purchase_token = $1", [sub.linkedPurchaseToken]);
     }
+    await this.recordCharge(token, sub);
     return before.rows[0]?.user_id as string | undefined;
+  }
+
+  /**
+   * Adds the subscription's latest paid order to the payments ledger (revenue, MRR). Play gives each
+   * renewal a new order ID, so every charge shows up once, whichever of verify, a notification or the
+   * nightly check sees it first. Free trial orders cost nothing and are left out.
+   */
+  private async recordCharge(token: string, sub: PlaySubscription) {
+    if (!sub.latestOrderId || sub.inTrial || !ENTITLED_STATES.includes(sub.state)) return;
+    const months = periodMonths(sub.basePlanId);
+    await this.db.query(
+      `INSERT INTO payments (order_id, user_id, purchase_token, kind, product_id, plan, period_months, amount_micros, currency, country, charged_at)
+       SELECT $1, s.user_id, s.purchase_token, 'subscription', s.product_id, s.base_plan, $2, s.price_micros, s.currency, u.country,
+              -- The period it pays for ends when the subscription does (seen late, it still lands in the right month).
+              LEAST(now(), COALESCE(s.expires_at - make_interval(months => $2), now()))
+       FROM subscriptions s LEFT JOIN users u ON u.id = s.user_id WHERE s.purchase_token = $3
+       ON CONFLICT (order_id) DO NOTHING`,
+      [sub.latestOrderId, months, token],
+    );
   }
 
   /** POST /v1/billing/verify: called by the app right after a purchase and on "Restore". */
@@ -208,6 +233,12 @@ export class BillingService {
       );
       if (ins.rows[0]) {
         await client.query('INSERT INTO wallet_txns (user_id, delta, reason, ref) VALUES ($1, $2, $3, $4)', [userId, amount, 'purchase', p.orderId ?? productId]);
+        await client.query(
+          `INSERT INTO payments (order_id, user_id, purchase_token, kind, product_id, amount_micros, currency, country, charged_at)
+           SELECT $1, $2, $3, 'pack', $4, $5, $6, (SELECT country FROM users WHERE id = $2), now()
+           ON CONFLICT (order_id) DO NOTHING`,
+          [p.orderId ?? token, userId, token, productId, price?.micros ?? null, price?.currency ?? null],
+        );
         granted = amount;
       }
       await client.query('COMMIT');
@@ -253,7 +284,13 @@ export class BillingService {
       return { ok: true };
     }
     if (msg.voidedPurchaseNotification) {
-      const { purchaseToken } = msg.voidedPurchaseNotification;
+      const { purchaseToken, orderId } = msg.voidedPurchaseNotification;
+      // The refunded order leaves revenue (a subscription refund names the order; a pack has just one).
+      await this.db.query(
+        `UPDATE payments SET refunded_at = now()
+         WHERE refunded_at IS NULL AND (order_id = $1 OR (kind = 'pack' AND purchase_token = $2))`,
+        [orderId ?? '', purchaseToken],
+      );
       // A refunded Droplet pack takes its Droplets back (the balance may dip below zero).
       const pack = await this.db.query(
         'UPDATE product_purchases SET refunded_at = now() WHERE purchase_token = $1 AND refunded_at IS NULL RETURNING user_id, droplets, order_id',
@@ -322,5 +359,30 @@ export class BillingService {
       }
     }
     return { checked: rows.length, updated };
+  }
+
+  /**
+   * Support's "Re-check with Google Play" for one user: asks Play about each of their subscriptions
+   * now, instead of waiting for a notification or the nightly check. Throws if Play can't be reached.
+   */
+  async recheckUser(userId: string) {
+    const { rows } = await this.db.query(
+      "SELECT purchase_token, state FROM subscriptions WHERE user_id = $1 AND state <> 'replaced' ORDER BY created_at DESC LIMIT 10",
+      [userId],
+    );
+    const changes: { plan: string | null; from: string; to: string }[] = [];
+    for (const r of rows) {
+      const sub = await this.fetch(r.purchase_token);
+      await this.store(userId, r.purchase_token, sub);
+      if (!sub.acknowledged && ENTITLED_STATES.includes(sub.state)) {
+        await this.play.acknowledge(sub.productId, r.purchase_token);
+        await this.db.query('UPDATE subscriptions SET acknowledged = true WHERE purchase_token = $1', [r.purchase_token]);
+      }
+      if (sub.state !== r.state) {
+        changes.push({ plan: sub.basePlanId, from: r.state, to: sub.state });
+        await this.event(userId, r.purchase_token, `rechecked_${sub.state}`, { from: r.state });
+      }
+    }
+    return { checked: rows.length, changes };
   }
 }

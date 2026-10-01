@@ -57,6 +57,9 @@ and we never sell your data or use it for advertising.</p>
     payment; we never see your card or bank details.</li>
   <li><b>Crash reports and app usage statistics</b> through Firebase Crashlytics and Google Analytics, to fix bugs
     and see which features help.</li>
+  <li><b>Technical logs:</b> when a request from the app fails, the time, which feature, the error and the app version,
+    kept for 30 days to fix problems and answer support requests. While support is helping you, they can log every
+    request from your app (never what you typed or your water log itself) for up to 3 days.</li>
 </ul>
 
 <h2>What happens on your phone only</h2>

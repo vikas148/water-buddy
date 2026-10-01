@@ -1,4 +1,5 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { installServerLogs } from './common/server-logs/request-logging';
 
 /** Shared by main.ts and the e2e tests so both run with the same request handling. */
 export function configureApp(app: INestApplication) {
@@ -10,5 +11,6 @@ export function configureApp(app: INestApplication) {
     exposedHeaders: ['ETag'],
   });
   app.enableShutdownHooks();
+  installServerLogs(app);
   return app;
 }
