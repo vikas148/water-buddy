@@ -387,7 +387,7 @@ private fun ProfileCard(history: History?, onOpenPet: () -> Unit) {
                 }
                 if (next != null) {
                     Text(
-                        "${next.days - maxOf(streak, 0)} more days to reach ${next.title}",
+                        "${next.days - maxOf(streak, 0)} more days to earn the ${next.title} badge",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
