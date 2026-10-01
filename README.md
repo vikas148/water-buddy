@@ -29,7 +29,9 @@ cd admin && npm install && npm run dev
 # http://10.0.2.2:8080 (your PC as seen from the emulator).
 ```
 
-Firebase Authentication must have the **Anonymous** sign-in provider enabled, or the app can't sync.
+Firebase Authentication needs two sign-in providers (Firebase console → Authentication → Sign-in method):
+**Anonymous**, or the app can't sync, and **Google**, or nobody can sign in to the admin panel
+("auth/operation-not-allowed").
 
 ## Tests
 

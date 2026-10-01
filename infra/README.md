@@ -89,7 +89,8 @@ Push to `main` (or run the backend workflow by hand). Then:
 
 1. Copy the API's URL from https://console.cloud.google.com/run (like `https://water-buddy-api-xxxx.a.run.app`) into a variable `API_URL`.
 2. Run the admin workflow; copy the admin URL into a variable `ADMIN_URL` and run the backend workflow again (so the API accepts the panel).
-3. Firebase console → Authentication → Settings → Authorized domains → add the admin URL's domain.
+3. Firebase console → Authentication → Sign-in method: make sure **Google** is enabled (the admin panel signs in with it).
+   Then Settings → Authorized domains → add the admin URL's domain.
 4. Add yourself as the first admin, from your PC, with `DATABASE_URL` set to the Neon string:
    `cd backend && npm run admin:add -- you@gmail.com owner`
 5. On the API service in Cloud Run, add the environment variable `SUPPORT_EMAIL` with the address users should write to (shown on `/privacy` and `/delete-account`).
