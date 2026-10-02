@@ -36,15 +36,21 @@ fun GoalEditScreen(onBack: () -> Unit, viewModel: OnboardingViewModel = hiltView
     EditScaffold("Daily goal", onBack, onSave = { viewModel.finish(onBack) }) { GoalForm(draft, viewModel::edit) }
 }
 
-/** Change wake-up time, bedtime and glass size after onboarding. */
+/** Change wake-up time, bedtime and glass size after onboarding, and the reminder sound (saved as it changes). */
 @Composable
 fun RemindersEditScreen(onBack: () -> Unit, viewModel: OnboardingViewModel = hiltViewModel()) {
     val draft by viewModel.draft.collectAsStateWithLifecycle()
-    EditScaffold("Reminders", onBack, onSave = { viewModel.finish(onBack) }) { DayForm(draft, viewModel::edit) }
+    EditScaffold("Reminders", onBack, onSave = { viewModel.finish(onBack) }, after = { ReminderSoundSection() }) { DayForm(draft, viewModel::edit) }
 }
 
 @Composable
-private fun EditScaffold(title: String, onBack: () -> Unit, onSave: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun EditScaffold(
+    title: String,
+    onBack: () -> Unit,
+    onSave: () -> Unit,
+    after: (@Composable ColumnScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(
         Modifier
             .fillMaxSize()
@@ -60,5 +66,6 @@ private fun EditScaffold(title: String, onBack: () -> Unit, onSave: () -> Unit, 
         }
         content()
         PrimaryButton("Save", onClick = onSave, modifier = Modifier.fillMaxWidth())
+        after?.invoke(this)
     }
 }

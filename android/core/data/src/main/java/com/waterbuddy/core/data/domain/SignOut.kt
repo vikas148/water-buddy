@@ -10,6 +10,7 @@ import com.waterbuddy.core.data.db.DrinkLogDao
 import com.waterbuddy.core.data.db.WaterBuddyDatabase
 import com.waterbuddy.core.data.social.CollectionRepository
 import com.waterbuddy.core.data.social.FriendsRepository
+import com.waterbuddy.core.data.sound.CustomSoundStore
 import com.waterbuddy.core.data.sync.LogSyncer
 import com.waterbuddy.core.network.AuthSession
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -19,8 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Removes the account from this phone: drinks, settings, buddies, friends, pending work and the
- * reminder, and stops the peeking pet. The app then starts over at sign-up. Nothing on the server
+ * Removes the account from this phone: drinks, settings, buddies, friends, pending work, the
+ * reminder and its own sound, and stops the peeking pet. The app then starts over at sign-up. Nothing on the server
  * is touched (see [DeleteAccount] and [SignOut]).
  */
 class ClearLocalData @Inject constructor(
@@ -33,11 +34,13 @@ class ClearLocalData @Inject constructor(
     private val peek: PeekController,
     private val collection: CollectionRepository,
     private val friends: FriendsRepository,
+    private val sound: CustomSoundStore,
 ) {
     suspend operator fun invoke() {
         withContext(Dispatchers.IO) {
             WorkManager.getInstance(context).cancelAllWork().result.get()
             db.clearAllTables()
+            sound.deleteFile()
         }
         preferences.edit { it.clear() }
         config.clear()

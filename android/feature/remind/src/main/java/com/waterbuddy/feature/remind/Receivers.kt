@@ -16,6 +16,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -31,9 +32,10 @@ private fun BroadcastReceiver.launchAsync(block: suspend () -> Unit) {
     }
 }
 
-/** Fires at reminder time: posts the notification, then schedules the next one. */
+/** Fires at reminder time: posts the notification with its sound, then schedules the next one. */
 @AndroidEntryPoint
 class ReminderAlarmReceiver : BroadcastReceiver() {
+    @Inject lateinit var sound: ReminderSoundPlayer
     @Inject lateinit var todayStatus: ObserveTodayStatus
     @Inject lateinit var settings: SettingsRepository
     @Inject lateinit var notifier: ReminderNotifier
@@ -43,11 +45,13 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) = launchAsync {
         val status = todayStatus.now() ?: return@launchAsync
-        if (status.window.isAwake(LocalDateTime.now(clock)) && status.percent < 100) {
-            notifier.show(status, settings.snoozeCount.first())
-            peek.onReminderDue()
+        coroutineScope {
+            if (status.window.isAwake(LocalDateTime.now(clock)) && status.percent < 100) {
+                if (notifier.show(status, settings.snoozeCount.first())) launch { sound.playForReminder() }
+                peek.onReminderDue()
+            }
+            scheduler.reschedule()
         }
-        scheduler.reschedule()
     }
 }
 

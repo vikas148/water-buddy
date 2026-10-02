@@ -1,6 +1,7 @@
 package com.waterbuddy.core.data.config
 
 import android.content.Context
+import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
@@ -30,7 +31,7 @@ import retrofit2.HttpException
  */
 @Singleton
 class ConfigRepository @Inject constructor(
-    @ApplicationContext context: Context,
+    @ApplicationContext private val context: Context,
     private val api: WaterBuddyApi,
     private val apiConfig: ApiConfig,
 ) {
@@ -48,7 +49,7 @@ class ConfigRepository @Inject constructor(
             val response = api.config(
                 etag = store.etag,
                 appVersion = apiConfig.appVersion,
-                country = locale.country.takeIf { it.length == 2 },
+                country = country(locale),
                 language = locale.toLanguageTag(),
             )
             if (response.code() == 304) return@withContext
@@ -56,6 +57,19 @@ class ConfigRepository @Inject constructor(
             val body = response.body() ?: throw IOException("Empty config")
             _config.value = store.save(response.headers()["ETag"], body)
         }
+    }
+
+    /**
+     * Where the person is: the SIM's country, else the mobile network's. The language setting is
+     * only a last resort, since "English (United States)" is the default on many phones far from the US.
+     */
+    private fun country(locale: Locale): String? {
+        val phone = context.getSystemService(TelephonyManager::class.java)
+        return listOfNotNull(
+            runCatching { phone?.simCountryIso }.getOrNull(),
+            runCatching { phone?.networkCountryIso }.getOrNull(),
+            locale.country,
+        ).map { it.trim().uppercase(Locale.ROOT) }.firstOrNull { it.length == 2 && it.all { c -> c in 'A'..'Z' } }
     }
 
     /** After the account is deleted: start again from the built-in values. */

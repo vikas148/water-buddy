@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.waterbuddy.core.data.sound.ReminderSound
 import com.waterbuddy.core.model.Activity
 import com.waterbuddy.core.model.Appearance
 import com.waterbuddy.core.model.Climate
@@ -118,6 +119,25 @@ class SettingsRepository @Inject constructor(
     }
 
     /** Buddy sound effects (boing, gulp, giggle); on unless turned off in More. */
+    /** How reminders sound (see [ReminderSound]). */
+    val reminderSound: Flow<ReminderSound> = store.data.map {
+        ReminderSound(
+            tone = enumOr(it[REMINDER_TONE], ReminderSound.Tone.CHIME),
+            loud = it[REMINDER_LOUD] ?: true,
+            volume = (it[REMINDER_VOLUME] ?: 100).coerceIn(10, 100),
+            customName = it[REMINDER_SOUND_NAME],
+        )
+    }
+
+    suspend fun setReminderSound(s: ReminderSound) {
+        store.edit { p ->
+            p[REMINDER_TONE] = s.tone.name
+            p[REMINDER_LOUD] = s.loud
+            p[REMINDER_VOLUME] = s.volume.coerceIn(10, 100)
+            s.customName?.let { p[REMINDER_SOUND_NAME] = it } ?: p.remove(REMINDER_SOUND_NAME)
+        }
+    }
+
     val soundEffects: Flow<Boolean> = store.data.map { it[SOUND_EFFECTS] ?: true }
 
     suspend fun setSoundEffects(on: Boolean) {
@@ -220,6 +240,10 @@ class SettingsRepository @Inject constructor(
         val DISPLAY_NAME = stringPreferencesKey("display_name")
         val POND_THEME = stringPreferencesKey("pond_theme")
         val SOUND_EFFECTS = booleanPreferencesKey("sound_effects")
+        val REMINDER_TONE = stringPreferencesKey("reminder_tone")
+        val REMINDER_LOUD = booleanPreferencesKey("reminder_loud")
+        val REMINDER_VOLUME = intPreferencesKey("reminder_volume")
+        val REMINDER_SOUND_NAME = stringPreferencesKey("reminder_sound_name")
         val POND_LIGHT = stringPreferencesKey("pond_light")
         val SENT_PROFILE = stringPreferencesKey("sent_profile")
         val SENT_PUSH_TOKEN = stringPreferencesKey("sent_push_token")
