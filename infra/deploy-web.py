@@ -20,23 +20,25 @@ PROJECT = os.environ.get('GCP_PROJECT', 'water-buddy-99490')
 API = 'https://firebasehosting.googleapis.com/v1beta1'
 
 
-def token():
-    gcloud = shutil.which('gcloud') or shutil.which('gcloud.cmd')
-    if not gcloud:
-        sys.exit('gcloud not found')
-    return subprocess.run([gcloud, 'auth', 'print-access-token'], capture_output=True, text=True, check=True).stdout.strip()
+GCLOUD = shutil.which('gcloud') or shutil.which('gcloud.cmd') or sys.exit('gcloud not found')
 
 
-TOKEN = token()
+def gcloud(*args):
+    return subprocess.run([GCLOUD, *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+TOKEN = gcloud('auth', 'print-access-token')
+# A person's gcloud login needs the project named for quota; a service account (CI) uses its own
+# project, and isn't allowed to name one without an extra role.
+PERSON = not gcloud('config', 'get-value', 'account').endswith('gserviceaccount.com')
 
 
 def call(method, url, body=None, raw=None, content_type='application/json'):
     data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
-    req = urllib.request.Request(url, data=data, method=method, headers={
-        'Authorization': f'Bearer {TOKEN}',
-        'x-goog-user-project': PROJECT,
-        'Content-Type': content_type,
-    })
+    headers = {'Authorization': f'Bearer {TOKEN}', 'Content-Type': content_type}
+    if PERSON:
+        headers['x-goog-user-project'] = PROJECT
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(req) as res:
             text = res.read().decode() or '{}'
