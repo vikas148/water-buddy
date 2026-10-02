@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Water Buddy · Meet Koi</title>
+<meta name="description" content="Koi is a tiny pond buddy who reminds you to drink water, cheers every glass and blows you a kiss when you hit your goal. Reserve yours before Water Buddy launches on Google Play.">
+<meta name="theme-color" content="#2F7BF5">
+<link rel="icon" href="/koi.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Meet Koi, your tiny hydration buddy 🐟💧">
+<meta property="og:description" content="A pond pet that reminds you to drink water. Reserve your Koi before Water Buddy launches.">
+<meta property="og:url" content="https://waterbuddy.web.app/">
+<meta property="og:image" content="https://waterbuddy.web.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --blue: #2F7BF5; --blue-dark: #1E5FD0; --navy: #1D2B4F; --muted: #5B6784; --cream: #F7F4EE;
+    --card: #FFFFFF; --line: #DCE3F0; --leaf: #2FA36B; --orange: #FF7A2F; --pink: #FF5C7A; --error: #C9372C;
+    --sky-top: #8FD0FF; --sky-bottom: #E3F4FF; --water: #4FB3E8; --water-deep: #2C8FD0;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; color: var(--navy); background: var(--cream);
+    font: 500 17px/1.5 Nunito, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  a { color: var(--blue-dark); }
+
+  /* Sky, Koi and the pond. */
+  .hero { position: relative; overflow: hidden; background: linear-gradient(var(--sky-top), var(--sky-bottom) 70%); padding: 18px 16px 0; text-align: center; }
+  .brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 900; font-size: 18px; color: var(--navy); text-decoration: none; }
+  .brand img { width: 28px; height: 28px; }
+  .cloud { position: absolute; background: #fff; border-radius: 40px; opacity: .85; }
+  .cloud::before, .cloud::after { content: ""; position: absolute; background: #fff; border-radius: 50%; }
+  .c1 { width: 90px; height: 26px; top: 64px; left: -10px; animation: drift 38s linear infinite; }
+  .c1::before { width: 40px; height: 40px; top: -18px; left: 16px; } .c1::after { width: 30px; height: 30px; top: -12px; left: 46px; }
+  .c2 { width: 70px; height: 20px; top: 120px; right: -20px; animation: drift 46s linear infinite reverse; }
+  .c2::before { width: 32px; height: 32px; top: -14px; left: 12px; } .c2::after { width: 24px; height: 24px; top: -10px; left: 36px; }
+  @keyframes drift { from { transform: translateX(-30px); } to { transform: translateX(30px); } }
+
+  .stage { position: relative; width: 190px; height: 196px; margin: 10px auto 0; }
+  .bubble {
+    position: absolute; top: 0; right: -86px; background: #fff; border-radius: 18px; padding: 8px 12px;
+    font-weight: 800; font-size: 15px; box-shadow: 0 6px 18px rgba(29, 43, 79, .12); white-space: nowrap;
+    animation: pop .5s .6s both;
+  }
+  .bubble::after { content: ""; position: absolute; left: -7px; bottom: 12px; border: 8px solid transparent; border-right-color: #fff; border-left: 0; }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .koi { width: 166px; height: 174px; position: absolute; left: 12px; bottom: 6px; animation: bob 2.6s ease-in-out infinite; }
+  @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-10px) rotate(2deg); } }
+  .heart { position: absolute; font-size: 22px; opacity: 0; animation: float 4.5s ease-in infinite; }
+  .heart.h1 { left: 22px; bottom: 120px; animation-delay: .8s; }
+  .heart.h2 { right: 18px; bottom: 140px; animation-delay: 2.6s; font-size: 18px; }
+  @keyframes float { 0% { transform: translateY(0) scale(.6); opacity: 0; } 15% { opacity: 1; } 70% { opacity: 1; } 100% { transform: translateY(-90px) scale(1.15); opacity: 0; } }
+  .pond { position: relative; height: 56px; margin: -22px -16px 0; }
+  .pond svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .wave1 { animation: slide 7s linear infinite; } .wave2 { animation: slide 11s linear infinite reverse; }
+  @keyframes slide { from { transform: translateX(0); } to { transform: translateX(-120px); } }
+
+  main { max-width: 480px; margin: 0 auto; padding: 0 16px 40px; }
+  h1 { font-weight: 900; font-size: clamp(28px, 7.5vw, 38px); line-height: 1.1; margin: 16px 0 8px; text-align: center; letter-spacing: -.5px; }
+  .lead { text-align: center; color: var(--muted); margin: 0 0 14px; }
+  .proof { text-align: center; font-weight: 800; color: var(--blue-dark); margin: 0 0 18px; min-height: 1.5em; }
+
+  .card { background: var(--card); border-radius: 26px; padding: 22px 18px; scroll-margin-top: 12px; box-shadow: 0 10px 30px rgba(29, 43, 79, .10); }
+  .card h2 { margin: 0 0 4px; font-size: 22px; font-weight: 900; }
+  .card .sub { margin: 0 0 16px; color: var(--muted); font-size: 15px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 16px; }
+  legend { font-weight: 800; font-size: 15px; margin-bottom: 8px; }
+  .buddies { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .buddy { position: relative; display: block; cursor: pointer; }
+  .buddy input { position: absolute; opacity: 0; }
+  .buddy .tile {
+    display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px 12px;
+    border: 2px solid var(--line); border-radius: 20px; transition: border-color .15s, background .15s, transform .15s;
+  }
+  .buddy img { width: 74px; height: 78px; }
+  .buddy b { font-size: 17px; font-weight: 900; }
+  .buddy small { color: var(--muted); font-size: 13px; text-align: center; line-height: 1.3; }
+  .buddy input:checked + .tile { border-color: var(--blue); background: #EAF2FF; transform: translateY(-2px); }
+  .buddy input:focus-visible + .tile { outline: 3px solid #9cc0ff; outline-offset: 2px; }
+  .badge { position: absolute; top: -8px; right: 8px; background: var(--orange); color: #fff; font-size: 11px; font-weight: 900; padding: 2px 8px; border-radius: 10px; }
+
+  label.field { display: block; font-weight: 800; font-size: 15px; margin: 0 0 6px; }
+  label.field span { font-weight: 600; color: var(--muted); }
+  input[type=text], input[type=email] {
+    width: 100%; font: inherit; color: var(--navy); padding: 13px 16px; border: 2px solid var(--line); border-radius: 16px;
+    margin: 0 0 14px; background: #fff; outline: none; transition: border-color .15s;
+  }
+  input[type=text]:focus, input[type=email]:focus { border-color: var(--blue); }
+  .consent { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--muted); margin: 2px 0 16px; cursor: pointer; }
+  .consent input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--blue); flex: none; }
+  .trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+  button, .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 0; cursor: pointer;
+    font: 900 18px/1 Nunito, system-ui, sans-serif; color: #fff; background: var(--blue); padding: 17px 18px; border-radius: 999px;
+    box-shadow: 0 5px 0 var(--blue-dark); transition: transform .08s, box-shadow .08s, opacity .15s; text-decoration: none;
+  }
+  button:active, .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--blue-dark); }
+  button:disabled { opacity: .7; cursor: wait; }
+  .btn.ghost { background: #EAF2FF; color: var(--blue-dark); box-shadow: 0 4px 0 #C9DBFB; }
+  .btn.wa { background: #25D366; box-shadow: 0 4px 0 #1DA851; }
+  .error { color: var(--error); font-weight: 700; font-size: 15px; margin: 10px 0 0; min-height: 1px; }
+  .fine { font-size: 13px; color: var(--muted); text-align: center; margin: 12px 0 0; }
+
+  /* After joining: Koi celebrates and blows a kiss. */
+  .done { text-align: center; }
+  .done .stage { width: 170px; height: 170px; margin: 0 auto 4px; }
+  .done .koi { width: 150px; height: 158px; left: 10px; bottom: 0; animation: celebrate 1.6s ease-out 1 both, bob 2.6s 1.6s ease-in-out infinite; }
+  @keyframes celebrate {
+    0% { transform: translateY(0) scale(1, 1); } 15% { transform: translateY(6px) scale(1.12, .86); }
+    45% { transform: translateY(-60px) rotate(360deg) scale(.95, 1.08); } 70% { transform: translateY(0) rotate(360deg) scale(1.1, .9); }
+    100% { transform: translateY(0) rotate(360deg) scale(1, 1); }
+  }
+  .kiss { position: absolute; left: 92px; top: 60px; font-size: 26px; opacity: 0; animation: kiss 1.6s 1.7s ease-out both; }
+  @keyframes kiss { 0% { transform: translate(0, 0) scale(.4); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(70px, -80px) scale(2.4); opacity: 0; } }
+  .done .place { font-size: 32px; font-weight: 900; margin: 6px 0 4px; color: var(--navy); outline: none; }
+  .done p { margin: 0 0 14px; color: var(--muted); }
+  .share-title { font-weight: 900; margin: 18px 0 10px !important; color: var(--navy) !important; }
+  .row { display: grid; gap: 10px; }
+  .linkbox { font-size: 14px; color: var(--muted); word-break: break-all; margin-top: 10px; }
+
+  .features { list-style: none; padding: 0; margin: 26px 0 0; display: grid; gap: 12px; }
+  .features li { display: flex; gap: 12px; align-items: flex-start; background: #fff; border-radius: 20px; padding: 14px 16px; }
+  .features .ico { font-size: 26px; line-height: 1; }
+  .features b { display: block; font-weight: 900; }
+  .features span { color: var(--muted); font-size: 15px; }
+  footer { text-align: center; color: var(--muted); font-size: 14px; padding: 8px 16px 36px; }
+
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .heart, .kiss { display: none; } }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="cloud c1"></div><div class="cloud c2"></div>
+  <a class="brand" href="/"><img src="/koi.svg" alt="">Water Buddy</a>
+  <div class="stage" aria-hidden="true">
+    <div class="bubble">Hi, I'm Koi! 💧</div>
+    <span class="heart h1">💙</span><span class="heart h2">💧</span>
+    <img class="koi" src="/koi.svg" alt="">
+  </div>
+  <div class="pond" aria-hidden="true">
+    <svg viewBox="0 0 480 56" preserveAspectRatio="none">
+      <path class="wave2" fill="#7CC8F0" d="M0 18 q30 -12 60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 V56 H0 Z"/>
+      <path class="wave1" fill="#4FB3E8" d="M0 28 q30 -12 60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 V56 H0 Z"/>
+    </svg>
+  </div>
+</header>
+
+<main>
+  <h1>Meet Koi, your tiny hydration buddy</h1>
+  <p class="lead">A little pond pet who reminds you to drink, cheers every glass and blows you a kiss when you hit your goal. Coming soon to Google Play.</p>
+  <p class="proof" id="proof" aria-live="polite"></p>
+
+  <section class="card" id="join-card" aria-labelledby="join-title">
+    <form id="join" novalidate>
+      <h2 id="join-title">Reserve your buddy</h2>
+      <p class="sub">Join the waitlist and we'll tell you the moment Water Buddy is ready.</p>
+      <fieldset>
+        <legend>Pick your buddy</legend>
+        <div class="buddies">
+          <label class="buddy">
+            <input type="radio" name="buddy" value="koi" checked>
+            <span class="tile"><span class="badge">The star ⭐</span><img src="/koi.svg" alt=""><b>Koi</b><small>Lucky, bubbly, blows kisses</small></span>
+          </label>
+          <label class="buddy">
+            <input type="radio" name="buddy" value="olli">
+            <span class="tile"><img src="/olli.svg" alt=""><b>Olli</b><small>A dramatic little otter</small></span>
+          </label>
+        </div>
+      </fieldset>
+      <label class="field" for="name">First name <span>(optional)</span></label>
+      <input type="text" id="name" name="name" autocomplete="given-name" maxlength="60" placeholder="What should Koi call you?">
+      <label class="field" for="email">Email</label>
+      <input type="email" id="email" name="email" autocomplete="email" inputmode="email" maxlength="254" placeholder="you@example.com" required>
+      <div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+      <label class="consent"><input type="checkbox" id="consent" required><span>Email me when Water Buddy launches. No spam, just one hello when it's ready.</span></label>
+      <button type="submit" id="submit">Reserve my Koi 🐟</button>
+      <p class="error" id="error" role="alert"></p>
+      <p class="fine">We only use your email to tell you about the launch. <a href="/privacy">Privacy policy</a></p>
+    </form>
+
+    <div class="done" id="done" hidden>
+      <div class="stage" aria-hidden="true"><img class="koi" id="done-buddy" src="/koi.svg" alt=""><span class="kiss">💋</span></div>
+      <p class="place" id="place" tabindex="-1"></p>
+      <p id="done-text"></p>
+      <p class="share-title">Tag a friend who forgets to drink water 👇</p>
+      <div class="row">
+        <button type="button" id="share">Share with a friend</button>
+        <a class="btn wa" id="whatsapp" target="_blank" rel="noopener">Send on WhatsApp</a>
+        <button type="button" class="btn ghost" id="copy">Copy my link</button>
+      </div>
+      <p class="linkbox" id="link"></p>
+    </div>
+  </section>
+
+  <ul class="features">
+    <li><span class="ico">⏰</span><div><b>Reminders that feel like a friend</b><span>Gentle nudges while you're awake, quiet at night.</span></div></li>
+    <li><span class="ico">🌊</span><div><b>Your pond fills as you drink</b><span>Every glass makes Koi happier. Hit your goal and he celebrates.</span></div></li>
+    <li><span class="ico">🎁</span><div><b>Collect pond buddies</b><span>Koi, Olli, Bunny, Duckling and more, plus pond decorations.</span></div></li>
+  </ul>
+</main>
+
+<footer>© Water Buddy · <a href="/privacy">Privacy</a></footer>
+
+<script>
+(() => {
+  // On Firebase Hosting the API is on the same address (rewritten to the server); locally, the dev server.
+  const API = location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? 'http://localhost:8080' : '';
+  const params = new URLSearchParams(location.search);
+  const source = params.get('src') || params.get('utm_source') || '';
+  const ref = params.get('ref') || '';
+  const $ = (id) => document.getElementById(id);
+  const form = $('join'), submit = $('submit'), error = $('error');
+  const names = { koi: 'Koi', olli: 'Olli' };
+  const buddy = () => form.querySelector('input[name=buddy]:checked').value;
+
+  const label = () => { submit.textContent = buddy() === 'koi' ? 'Reserve my Koi 🐟' : 'Reserve my Olli 🦦'; };
+  form.querySelectorAll('input[name=buddy]').forEach((r) => r.addEventListener('change', label));
+
+  const store = {
+    get() { try { return JSON.parse(localStorage.getItem('wb-joined') || 'null'); } catch { return null; } },
+    set(v) { try { localStorage.setItem('wb-joined', JSON.stringify(v)); } catch {} },
+  };
+
+  fetch(`${API}/v1/waitlist/count`).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (d && d.count >= 5) $('proof').textContent = `🐟 ${d.count.toLocaleString()} people are already in the pond`;
+  }).catch(() => {});
+
+  function showDone(j, justJoined) {
+    const link = `${location.origin}/?ref=${encodeURIComponent(j.refCode)}`;
+    const text = `I just reserved my ${names[j.buddy]} on Water Buddy, a tiny pond pet that reminds you to drink water 💧 Join me:`;
+    form.hidden = true;
+    $('done').hidden = false;
+    $('done-buddy').src = `/${j.buddy}.svg`;
+    $('place').textContent = j.position ? `You're #${j.position.toLocaleString()} in the pond! 🎉` : `You're in the pond! 🎉`;
+    $('done-text').textContent = j.already
+      ? `You were already on the list. We'll email ${j.email} as soon as ${names[j.buddy]} is ready.`
+      : `We'll email ${j.email} as soon as ${names[j.buddy]} is ready.`;
+    $('link').textContent = link;
+    $('whatsapp').href = `https://wa.me/?text=${encodeURIComponent(`${text} ${link}`)}`;
+    const share = $('share');
+    if (navigator.share) share.onclick = () => navigator.share({ title: 'Water Buddy', text, url: link }).catch(() => {});
+    else share.hidden = true;
+    $('copy').onclick = async () => {
+      try { await navigator.clipboard.writeText(link); $('copy').textContent = 'Link copied ✓'; }
+      catch { $('copy').textContent = 'Copy the link below'; }
+    };
+    if (justJoined) {
+      $('join-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      $('place').focus({ preventScroll: true });
+    }
+  }
+
+  const saved = store.get();
+  if (saved && saved.refCode) showDone({ ...saved, already: true });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    error.textContent = '';
+    const email = $('email').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { error.textContent = 'Please enter your email address.'; $('email').focus(); return; }
+    if (!$('consent').checked) { error.textContent = 'Please tick the box so we can email you when it launches.'; return; }
+    submit.disabled = true;
+    const was = submit.textContent;
+    submit.textContent = 'Saving your spot…';
+    try {
+      const res = await fetch(`${API}/v1/waitlist`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, name: $('name').value.trim() || undefined, buddy: buddy(), source: source || undefined, ref: ref || undefined, website: form.website.value || undefined }),
+      });
+      if (res.status === 429) throw new Error('Too many tries from here. Please wait a few minutes.');
+      if (res.status === 400) throw new Error('That email address doesn\'t look right. Please check it.');
+      if (!res.ok) throw new Error('Something went wrong. Please try again.');
+      const d = await res.json();
+      const j = { position: d.position, refCode: d.refCode, buddy: buddy(), email, already: d.alreadyJoined };
+      if (d.refCode) store.set({ position: j.position, refCode: j.refCode, buddy: j.buddy, email });
+      showDone(j, true);
+    } catch (err) {
+      error.textContent = err instanceof TypeError ? 'No connection. Please check your internet and try again.' : err.message;
+      submit.disabled = false;
+      submit.textContent = was;
+    }
+  });
+})();
+</script>
+</body>
+</html>

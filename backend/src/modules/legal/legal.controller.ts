@@ -65,9 +65,14 @@ and we never sell your data or use it for advertising.</p>
     request from your app (never what you typed or your water log itself) for up to 3 days.</li>
 </ul>
 
+<h2>The waitlist</h2>
+<p>If you join the waitlist on our website, we keep your email address, the name you give (if any), the buddy you
+picked, and which link brought you (for example a friend's share link). We use it only to tell you when Water Buddy
+is ready and never sell it. To be taken off the list, write to ${contact()}.</p>
+
 <h2>What happens on your phone only</h2>
-<p>Reminders are planned on your phone. The peeking Olli (if you turn it on) only draws on your screen; it doesn't
-read or record what other apps show.</p>
+<p>Reminders are planned on your phone, and a reminder sound you pick stays on your phone. The peeking buddy (if you
+turn it on) only draws on your screen; it doesn't read or record what other apps show.</p>
 
 <h2>Who we share it with</h2>
 <p>Only the services that run the app for us: Google Firebase and Google Cloud (hosting, sign-in, crash reports,

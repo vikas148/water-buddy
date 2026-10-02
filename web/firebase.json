@@ -1,0 +1,21 @@
+{
+  "hosting": {
+    "site": "waterbuddy",
+    "public": "public",
+    "cleanUrls": true,
+    "trailingSlash": false,
+    "headers": [
+      { "source": "**", "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+      ] },
+      { "source": "**/*.@(svg|png)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }] },
+      { "source": "**/*.html", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+    ],
+    "rewrites": [
+      { "source": "/v1/waitlist", "run": { "serviceId": "water-buddy-api", "region": "asia-south1" } },
+      { "source": "/v1/waitlist/**", "run": { "serviceId": "water-buddy-api", "region": "asia-south1" } },
+      { "source": "/privacy", "run": { "serviceId": "water-buddy-api", "region": "asia-south1" } }
+    ]
+  }
+}

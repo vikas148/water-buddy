@@ -151,6 +151,17 @@ finishes big ones.
 Each person gets a campaign once, and at most 2 campaigns in any 7 days. On the phone they show under
 "News and tips", silently during the user's sleep hours; tapping opens the screen picked in the campaign.
 
+## The waitlist page
+
+`web/public` is the sign-up page at https://waterbuddy.web.app (Firebase Hosting, site `waterbuddy`). Sign-ups go to
+`POST /v1/waitlist` on the API: Hosting forwards `/v1/waitlist` and `/privacy` to Cloud Run (`web/firebase.json`), so the
+page and the API share one address. The admin panel's Waitlist page shows them, with a CSV download.
+
+- Publish: pushing to main runs `.github/workflows/web.yml`; by hand, `python infra/deploy-web.py` (signed in with gcloud).
+- Try it locally: run the API on :8080, then `python web/dev-server.py` and open http://localhost:3001
+  (on the Android emulator, http://10.0.2.2:3001).
+- Link preview: `web/og-card.html` renders `public/og.png` (command at the top of that file).
+
 ## Testing a release build locally
 
 `./gradlew assembleQa` builds the release app (shrunk by R8) that talks to the backend on your PC

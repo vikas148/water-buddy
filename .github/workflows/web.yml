@@ -1,0 +1,32 @@
+name: web
+# The waitlist page (web/): published to Firebase Hosting (https://waterbuddy.web.app) from main.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["web/**", "infra/deploy-web.py", ".github/workflows/web.yml"]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+      GCP_PROJECT: ${{ vars.GCP_PROJECT_ID }}
+    steps:
+      - name: Check deploy settings
+        id: ready
+        run: |
+          if [ -n "$GCP_SA_KEY" ] && [ -n "$GCP_PROJECT" ]; then echo "go=true" >> "$GITHUB_OUTPUT"
+          else echo "Deploy skipped: set the GCP_SA_KEY secret and GCP_PROJECT_ID variable (infra/README.md)."; fi
+      - if: steps.ready.outputs.go == 'true'
+        uses: actions/checkout@v4
+      - if: steps.ready.outputs.go == 'true'
+        uses: google-github-actions/auth@v2
+        with: { credentials_json: "${{ secrets.GCP_SA_KEY }}" }
+      - if: steps.ready.outputs.go == 'true'
+        uses: google-github-actions/setup-gcloud@v2
+      - name: Publish
+        if: steps.ready.outputs.go == 'true'
+        run: python3 infra/deploy-web.py
+      - name: Check the page
+        if: steps.ready.outputs.go == 'true'
+        run: curl -fsS -o /dev/null https://waterbuddy.web.app/

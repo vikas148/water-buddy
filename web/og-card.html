@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- The link preview (public/og.png, 1200 x 630). To redo it:
+     chrome --headless=new --hide-scrollbars --window-size=1200,630 --screenshot=public/og.png og-card.html -->
+<html>
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@800;900&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+  body { font-family: Nunito, sans-serif; color: #1D2B4F; background: linear-gradient(#8FD0FF, #E3F4FF 72%); position: relative; }
+  .text { position: absolute; left: 80px; top: 120px; width: 600px; }
+  .brand { font-size: 34px; font-weight: 900; color: #1E5FD0; margin-bottom: 14px; }
+  h1 { font-size: 76px; line-height: 1.02; margin: 0 0 22px; font-weight: 900; letter-spacing: -1px; }
+  p { font-size: 32px; margin: 0; font-weight: 800; color: #3D4D72; }
+  .koi { position: absolute; right: 120px; top: 70px; width: 380px; }
+  .olli { position: absolute; right: 40px; top: 330px; width: 150px; transform: rotate(6deg); }
+  .pond { position: absolute; left: 0; right: 0; bottom: 0; height: 120px; }
+  .heart { position: absolute; font-size: 52px; }
+</style>
+</head>
+<body>
+  <div class="text">
+    <div class="brand">Water Buddy</div>
+    <h1>Meet Koi, your tiny hydration buddy</h1>
+    <p>Reserve yours before launch 💧</p>
+  </div>
+  <span class="heart" style="right: 470px; top: 120px">💙</span>
+  <span class="heart" style="right: 90px; top: 60px">💧</span>
+  <img class="koi" src="public/koi.svg" alt="">
+  <img class="olli" src="public/olli.svg" alt="">
+  <svg class="pond" viewBox="0 0 1200 120" preserveAspectRatio="none">
+    <path fill="#7CC8F0" d="M0 40 q75 -26 150 0 t150 0 t150 0 t150 0 t150 0 t150 0 t150 0 t150 0 V120 H0 Z"/>
+    <path fill="#4FB3E8" d="M0 66 q75 -26 150 0 t150 0 t150 0 t150 0 t150 0 t150 0 t150 0 t150 0 V120 H0 Z"/>
+  </svg>
+</body>
+</html>

@@ -43,8 +43,8 @@ done
 for role in firebaseauth.admin firebasecloudmessaging.admin secretmanager.secretAccessor; do
   g projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$API_SA" --role "roles/$role" --condition=None >/dev/null
 done
-# GitHub: build images, deploy to Cloud Run as the API's account.
-for role in run.admin artifactregistry.writer iam.serviceAccountUser; do
+# GitHub: build images, deploy to Cloud Run as the API's account, publish the waitlist page (Firebase Hosting).
+for role in run.admin artifactregistry.writer iam.serviceAccountUser firebasehosting.admin; do
   g projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$DEPLOY_SA" --role "roles/$role" --condition=None >/dev/null
 done
 
