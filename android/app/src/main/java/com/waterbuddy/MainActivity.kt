@@ -4,7 +4,6 @@ import android.content.Intent
 import android.media.AudioManager
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.animation.AccelerateInterpolator
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,7 +11,19 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import com.waterbuddy.core.designsystem.LocalPondTheme
 import com.waterbuddy.core.designsystem.LocalSceneLight
 import com.waterbuddy.core.designsystem.Sfx
@@ -29,23 +40,29 @@ import dagger.hilt.android.AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
+    /** The start-up splash has gone, so the intro can play where it's seen. */
+    private val splashGone = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Koi pops out of the pond (drawable/splash_animated.xml) while the app gets ready.
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         val shownAt = SystemClock.uptimeMillis()
         // Long enough to see the animation, and until the first screen is known.
-        splash.setKeepOnScreenCondition { viewModel.start.value == null || SystemClock.uptimeMillis() - shownAt < SPLASH_MIN_MS }
-        splash.setOnExitAnimationListener { provider ->
-            // Koi comes closer as the pond fades into the app.
-            provider.iconView.animate().scaleX(1.4f).scaleY(1.4f).setDuration(EXIT_MS).setInterpolator(AccelerateInterpolator()).start()
-            provider.view.animate().alpha(0f).setStartDelay(EXIT_MS / 3).setDuration(EXIT_MS).withEndAction { provider.remove() }.start()
+        // The system takes the splash away itself (removing it from here flashed it back for a frame);
+        // Koi then celebrates in his pond (StartupIntro).
+        splash.setKeepOnScreenCondition {
+            val keep = viewModel.start.value == null || SystemClock.uptimeMillis() - shownAt < SPLASH_MIN_MS
+            if (!keep) splashGone.value = true
+            keep
         }
         // The volume keys control the buddy sounds (media volume) while the app is open.
         volumeControlStream = AudioManager.STREAM_MUSIC
         enableEdgeToEdge()
         // Only a fresh start: after a rotation the link was already handled.
         if (savedInstanceState == null) viewModel.onLink(intent?.data)
+        // The celebration only on a fresh start, not after a rotation.
+        val introOnStart = savedInstanceState == null
         setContent {
             val appearance by viewModel.appearance.collectAsStateWithLifecycle()
             val mode = when (appearance) {
@@ -80,6 +97,16 @@ class MainActivity : ComponentActivity() {
                                         onOpenHandled = viewModel::openHandled,
                                     )
                                 }
+                                var intro by rememberSaveable { mutableStateOf(introOnStart) }
+                                // If the splash's exit is never reported, start anyway after a moment.
+                                var startIntro by remember { mutableStateOf(false) }
+                                LaunchedEffect(Unit) {
+                                    withTimeoutOrNull(INTRO_FALLBACK_MS) { snapshotFlow { splashGone.value }.first { it } }
+                                    startIntro = true
+                                }
+                                AnimatedVisibility(visible = intro, enter = EnterTransition.None, exit = fadeOut(tween(INTRO_FADE_MS))) {
+                                    StartupIntro(start = startIntro, onDone = { intro = false })
+                                }
                             }
                         }
                     }
@@ -90,7 +117,8 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val SPLASH_MIN_MS = 1000L
-        const val EXIT_MS = 300L
+        const val INTRO_FALLBACK_MS = 4_000L
+        const val INTRO_FADE_MS = 450
     }
 
     override fun onNewIntent(intent: Intent) {

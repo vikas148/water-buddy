@@ -474,6 +474,7 @@ internal fun DrawScope.drawParticles(list: List<FxParticle>) {
         withTransform({ translate(q.x, q.y); rotate(q.rot, Offset.Zero); scale(sc, sc, Offset.Zero) }) {
             when (q.kind) {
                 FxKind.HEART -> drawPath(heartPath, Color(0xFFFF5C7A), alpha = alpha)
+                FxKind.KISS -> drawPath(heartPath, Color(0xFFFF3D6E), alpha = alpha)
                 FxKind.SPARKLE -> drawPath(sparklePath, Color(0xFFFFC83D), alpha = alpha)
                 FxKind.DROP -> drawPath(dropPath, Color(0xFF3AAEF2), alpha = alpha)
                 else -> drawFxText(q, alpha)

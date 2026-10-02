@@ -352,6 +352,7 @@ private fun PondHero(status: TodayStatus, visit: Visit?, onBell: () -> Unit, onS
             state = pet,
             interactive = true,
             onPoke = { line = pokeLine(it, name) },
+            fidget = true,
         )
         SpeechBubble(line, Modifier.align(Alignment.TopEnd).offset(x = (-12).dp, y = petTop + 4.dp).widthIn(max = 180.dp))
         splash?.let { FloatingAmount(it, Modifier.offset(x = 4.dp + petSize / 2 - 44.dp, y = petTop - 6.dp)) }

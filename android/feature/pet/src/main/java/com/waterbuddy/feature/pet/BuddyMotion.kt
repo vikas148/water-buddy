@@ -34,7 +34,7 @@ enum class Emotion(val label: String) {
 /** One-off moves. */
 enum class Move(val label: String) {
     BOING("Boing"), GIGGLE("Giggle"), WAVE("Wave"), DANCE("Dance"), YAWN("Yawn"), LOOK_AROUND("Look around"),
-    DRINK("Drink"), CELEBRATE("Celebrate"), DIZZY("Dizzy"), SURPRISE("Surprise"), LAUNCH("Launch"),
+    DRINK("Drink"), CELEBRATE("Celebrate"), DIZZY("Dizzy"), SURPRISE("Surprise"), LAUNCH("Launch"), KISS("Blow a kiss"),
 }
 
 fun Mood.toEmotion(): Emotion = when (this) {
@@ -117,7 +117,7 @@ private fun bump(ms: Float, at: Float, w: Float): Float { val d = (ms - at) / w;
 
 // ------------------------------------------------------------------------------- particles
 
-internal enum class FxKind { HEART, SPARKLE, DROP, Z, HA, QUESTION, EXCLAIM, NOTE }
+internal enum class FxKind { HEART, SPARKLE, DROP, Z, HA, QUESTION, EXCLAIM, NOTE, KISS }
 
 internal class FxParticle(val kind: FxKind) {
     var x = 0f; var y = 0f; var vx = 0f; var vy = 0f; var g = 0f; var life = 1f; var age = 0f
@@ -224,6 +224,9 @@ private fun idle(e: Emotion, p: Pose, t: Float, a: Float, m: Motion, now: Long) 
 
 private class MoveDef(val dur: Float, val events: List<Pair<Float, (Motion) -> Unit>> = emptyList(), val run: (Pose, Float, Motion) -> Unit)
 
+/** How long [this] move takes, for screens that play moves one after another. */
+val Move.durationMs: Long get() = MOVES.getValue(this).dur.toLong()
+
 private val boingSy = Track(k(0, 1), k(110, 0.8, Ease.OUT), k(290, 1.14, Ease.OUT), k(460, 1, Ease.IN), k(530, 0.86, Ease.OUT), k(950, 1, Ease.ELASTIC))
 private val boingSx = Track(k(0, 1), k(110, 1.16, Ease.OUT), k(290, 0.9, Ease.OUT), k(460, 1, Ease.IN), k(530, 1.12, Ease.OUT), k(950, 1, Ease.ELASTIC))
 private val boingY = Track(k(0, 0), k(110, 0), k(300, -36, Ease.OUT), k(520, 0, Ease.IN))
@@ -250,6 +253,11 @@ private val celEars = Track(k(0, 0), k(470, -24, Ease.OUT), k(880, 24, Ease.OUT)
 private val surpR = Track(k(0, 0), k(90, 1, Ease.OUT), k(650, 1), k(900, 0))
 private val surpY = Track(k(0, 0), k(120, -14, Ease.OUT), k(300, 0, Ease.IN))
 private val surpSy = Track(k(0, 1), k(120, 1.12, Ease.OUT), k(300, 0.9, Ease.IN), k(600, 1, Ease.ELASTIC))
+// Blow a kiss: fin to the lips (eyes shut, puckered), then thrown out with a wink as a big heart flies off.
+private val kissHand = Track(k(0, 0), k(240, 1, Ease.OUT), k(560, 1), k(760, 0, Ease.OUT))
+private val kissThrow = Track(k(0, 0), k(560, 0), k(760, 1, Ease.OUT), k(1050, 1), k(1450, 0, Ease.ELASTIC))
+private val kissLean = Track(k(0, 0), k(240, -5, Ease.OUT), k(560, -5), k(720, 7, Ease.OUT), k(1450, 0, Ease.ELASTIC))
+private val kissSquash = Track(k(0, 1), k(240, 1.04, Ease.OUT), k(560, 1.04), k(680, 0.94, Ease.OUT), k(1000, 1, Ease.ELASTIC))
 private val launchArms = Track(k(0, 0), k(130, 130, Ease.OUT), k(740, 60, Ease.IN), k(1250, 0, Ease.ELASTIC))
 private val launchSpin = Track(k(0, 0), k(90, 0), k(660, 360))
 
@@ -318,6 +326,19 @@ private val MOVES: Map<Move, MoveDef> = mapOf(
         p.glass = 0f
         if (ms > 200) { p.face(if (ms > 600 && ms < 1500) Eyes.STAR else Eyes.HAPPY, Mouth.OPEN); p.browY -= 3f }
     },
+    Move.KISS to MoveDef(1450f, listOf(520f to { m -> Sfx.play("kiss", m.pitch) }, 600f to { m -> m.spawn(FxKind.KISS); m.spawn(FxKind.HEART, 2) })) { p, ms, _ ->
+        p.glass = 0f
+        p.armR = lerp(p.armR, 100f, kissHand.at(ms))
+        p.armR = lerp(p.armR, -125f, kissThrow.at(ms))
+        p.rot += kissLean.at(ms); p.sy *= kissSquash.at(ms)
+        p.blush = 1f; p.blushScale = 1.15f
+        if (ms < 580) {
+            p.face(Eyes.CLOSED, Mouth.O)
+        } else {
+            // A wink: one eye stays shut.
+            p.face(Eyes.OPEN, Mouth.SMILE); p.eyeR = Eyes.HAPPY; p.browY -= 2f
+        }
+    },
     Move.DIZZY to MoveDef(2800f, listOf(0f to { _ -> Sfx.play("dizzy") })) { p, ms, m ->
         idle(Emotion.DIZZY, p, ms / 1000f, m.amp, m, 0L); p.glass = 0f
     },
@@ -385,6 +406,9 @@ internal class Motion {
 
     fun busy(now: Long): Boolean = action != null || pending != null || particles.isNotEmpty() || now < petUntil || holding
 
+    /** A move is waiting to start or still running. */
+    fun moving(): Boolean = action != null || pending != null
+
     fun spawn(kind: FxKind, n: Int = 1) {
         repeat(n) {
             val q = FxParticle(kind)
@@ -399,6 +423,8 @@ internal class Motion {
                 FxKind.DROP -> { q.x = 100f + r.nextFloat() * 12f - 6f; q.y = 100f + lastY; q.vx = r.nextFloat() * 220f - 110f; q.vy = -140f - r.nextFloat() * 60f; q.life = 1f; q.s1 = 0.6f; q.g = 520f }
                 FxKind.Z -> { q.x = 132f; q.y = 50f + lastY; q.vx = 18f; q.vy = -26f; q.life = 2.2f; q.s0 = 0.7f; q.s1 = 1.6f; q.g = -3f }
                 FxKind.HA -> { q.x = 100f + r.nextFloat() * 110f - 55f; q.y = 60f + lastY; q.vx = r.nextFloat() * 40f - 20f; q.vy = -50f - r.nextFloat() * 20f; q.life = 1f; q.s0 = 0.6f; q.s1 = 1.3f; q.vr = r.nextFloat() * 80f - 40f }
+                // Flies off toward the person, growing as it comes closer.
+                FxKind.KISS -> { q.x = 112f; q.y = 96f + lastY; q.vx = 34f; q.vy = -42f; q.life = 1.35f; q.s0 = 0.5f; q.s1 = 3.6f; q.vr = -25f }
                 FxKind.NOTE -> { q.x = 100f + (if (r.nextBoolean()) 1 else -1) * (50f + r.nextFloat() * 20f); q.y = 70f + lastY; q.vx = r.nextFloat() * 30f - 15f; q.vy = -45f; q.life = 1.3f; q.s0 = 0.7f; q.s1 = 1.2f; q.vr = r.nextFloat() * 60f - 30f }
                 else -> { q.x = 146f; q.y = 36f + lastY; q.vx = 8f; q.vy = -26f; q.life = 1.4f; q.s0 = 0.4f; q.s1 = 1.4f }
             }
@@ -494,6 +520,9 @@ class PetState {
         motion.play(move, quiet)
         version++
     }
+
+    /** A move is waiting for its first frame or still running (for screens playing moves in a row). */
+    val playing: Boolean get() = motion.moving()
 
     internal fun touched() { version++ }
 }

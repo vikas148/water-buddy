@@ -342,9 +342,10 @@ private fun BuddyCard(pet: PetDto, active: Boolean, grownUp: Boolean, premium: B
     ) {
         Box(Modifier.size(96.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFFDDF1FB)), contentAlignment = Alignment.Center) {
             PetView(
-                if (pet.owned) Mood.HAPPY else Mood.SLEEPY,
+                Mood.HAPPY,
                 size = 88.dp,
-                animated = false,
+                // Every buddy, adopted or not, keeps busy: waves, dances, giggles, blows kisses.
+                fidget = true,
                 // Unowned evolving buddies show as you'd adopt them: young.
                 buddy = Buddy(pet.slug, pet.name, grownUp = if (pet.owned) grownUp else pet.evolvesAtStreak == null),
             )
@@ -389,7 +390,7 @@ private fun BuddySheet(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        PetView(Mood.HAPPY, size = 150.dp, buddy = Buddy(pet.slug, pet.name, grownUp = shownGrown), interactive = true)
+        PetView(Mood.HAPPY, size = 150.dp, buddy = Buddy(pet.slug, pet.name, grownUp = shownGrown), interactive = true, fidget = true)
         Text(displayName(pet, shownGrown), style = MaterialTheme.typography.headlineSmall)
         Text(pet.description, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
         pet.evolvesAtStreak?.let { days ->

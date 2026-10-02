@@ -67,7 +67,7 @@ private val PLAY_EMOTIONS = listOf(
     Emotion.HAPPY, Emotion.EXCITED, Emotion.LOVE, Emotion.LAUGHING, Emotion.SURPRISED, Emotion.SHY,
     Emotion.SILLY, Emotion.CURIOUS, Emotion.PROUD, Emotion.THIRSTY, Emotion.SLEEPY, Emotion.DIZZY,
 )
-private val PLAY_MOVES = listOf(Move.BOING, Move.GIGGLE, Move.WAVE, Move.DANCE, Move.YAWN, Move.LOOK_AROUND, Move.DRINK, Move.CELEBRATE, Move.DIZZY)
+private val PLAY_MOVES = listOf(Move.BOING, Move.GIGGLE, Move.WAVE, Move.DANCE, Move.KISS, Move.YAWN, Move.LOOK_AROUND, Move.DRINK, Move.CELEBRATE, Move.DIZZY)
 
 private fun pokeLine(move: Move, name: String): String = when (move) {
     Move.GIGGLE -> listOf("Hehe, that tickles!", "Not the belly!", "Hahaha!").random()
@@ -107,6 +107,7 @@ fun PetPlayScreen(onBack: () -> Unit, viewModel: PetPlayViewModel = hiltViewMode
                 state = pet,
                 interactive = true,
                 onPoke = { line = pokeLine(it, name) },
+                fidget = true,
             )
             // Drawn after the buddy, so hearts and z's float behind the bubble, not over its text.
             SpeechBubble(line, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 60.dp, end = 16.dp).widthIn(max = 220.dp))

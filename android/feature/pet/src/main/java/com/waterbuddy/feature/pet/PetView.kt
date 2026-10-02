@@ -59,9 +59,11 @@ private fun nowMs() = System.nanoTime() / 1_000_000
  * which move that started. [state] lets a screen override the emotion or play moves.
  *
  * [animated] = false draws a still pose (for surfaces that stay on screen for hours, like the
- * edge overlay); reactions and moves still play there, and stop when they're done. With
- * [fidget] the still buddy does a small, quiet move now and then (looks around, waves, bounces)
- * so it never looks frozen; frames are only drawn during the move.
+ * edge overlay); reactions and moves still play there, and stop when they're done.
+ *
+ * With [fidget] the buddy does something on its own every few seconds (looks around, waves,
+ * bounces, dances, blows a kiss), quietly, so it never just stands there. On a still buddy, frames
+ * are only drawn during the move.
  */
 @Composable
 fun PetView(
@@ -84,16 +86,18 @@ fun PetView(
     var riveFailed by remember(rive) { mutableStateOf(false) }
     val useRive = rive != null && isRiveReady && !riveFailed
     var riveFidget by remember { mutableStateOf<PetReaction?>(null) }
-    val fidgeting = fidget && !animated && !reduced
+    val fidgeting = fidget && !reduced
     val currentMood by rememberUpdatedState(mood)
     val rivePlaying by rememberUpdatedState(useRive)
     LaunchedEffect(fidgeting) {
         if (!fidgeting) return@LaunchedEffect
+        // The first one soon, so a screen full of buddies comes alive straight away; each its own time.
+        delay(FIDGET_FIRST_MS + Random.nextLong(FIDGET_FIRST_SPREAD_MS))
         while (true) {
-            delay(FIDGET_EVERY_MS + Random.nextLong(FIDGET_SPREAD_MS))
             val move = fidgetMove(currentMood)
             if (rivePlaying) riveFidget = PetReaction(if (move == Move.DANCE) PetReaction.Kind.PLAY else PetReaction.Kind.TAP)
             else if (!motion.busy(nowMs())) pet.play(move, quiet = true)
+            delay(FIDGET_EVERY_MS + Random.nextLong(FIDGET_SPREAD_MS))
         }
     }
     if (rive != null && useRive) {
@@ -214,19 +218,22 @@ fun PetView(
     }
 }
 
-private const val FIDGET_EVERY_MS = 7_000L
-private const val FIDGET_SPREAD_MS = 9_000L
+private const val FIDGET_FIRST_MS = 1_200L
+private const val FIDGET_FIRST_SPREAD_MS = 4_000L
+private const val FIDGET_EVERY_MS = 6_000L
+private const val FIDGET_SPREAD_MS = 8_000L
 
-/** Something small and friendly; mostly yawns when sleepy, a dance now and then when happy. */
+/** Something small and friendly; mostly yawns when sleepy, a dance or a kiss now and then when happy. */
 private fun fidgetMove(mood: Mood): Move {
     if (mood == Mood.SLEEPY || mood == Mood.TIRED) return if (Random.nextFloat() < 0.6f) Move.YAWN else Move.LOOK_AROUND
     val r = Random.nextFloat()
     return when {
-        r < 0.30f -> Move.LOOK_AROUND
-        r < 0.52f -> Move.WAVE
-        r < 0.74f -> Move.BOING
-        r < 0.90f -> Move.GIGGLE
-        else -> Move.DANCE
+        r < 0.24f -> Move.LOOK_AROUND
+        r < 0.42f -> Move.WAVE
+        r < 0.58f -> Move.BOING
+        r < 0.72f -> Move.GIGGLE
+        r < 0.86f -> Move.DANCE
+        else -> Move.KISS
     }
 }
 

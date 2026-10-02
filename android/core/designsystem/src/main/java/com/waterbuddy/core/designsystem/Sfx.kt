@@ -52,6 +52,8 @@ object Sfx {
         "dizzy" -> (0 until 6).map { Tone(700f - it * 60, 620f - it * 60, it * 0.11f, 0.1f, 0.07f) }
         "wow" -> listOf(Tone(300 * p, 900 * p, 0f, 0.16f, 0.11f))
         "squeak" -> listOf(Tone(900 * p, 1400 * p, 0f, 0.12f, 0.06f, TRIANGLE))
+        // "Mwah": a quick pucker, then a bright pop.
+        "kiss" -> listOf(Tone(500 * p, 900 * p, 0f, 0.07f, 0.08f, TRIANGLE), Tone(1500 * p, 2300 * p, 0.07f, 0.06f, 0.11f), Tone(2300 * p, 1700 * p, 0.13f, 0.08f, 0.06f))
         "splash" -> listOf(Tone(1200f, 300f, 0f, 0.18f, 0.05f, SAW), Tone(600f, 200f, 0.04f, 0.16f, 0.06f))
         else -> emptyList()
     }
