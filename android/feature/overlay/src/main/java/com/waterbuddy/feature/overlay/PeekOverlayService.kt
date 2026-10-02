@@ -166,7 +166,9 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
             this,
             screenReceiver,
             IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT) },
-            ContextCompat.RECEIVER_NOT_EXPORTED,
+            // Exported: USER_PRESENT comes from System UI, not the system itself, and a not-exported
+            // receiver never gets it. All three are protected broadcasts no other app can send.
+            ContextCompat.RECEIVER_EXPORTED,
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             audioManager.addOnModeChangedListener(mainExecutor, callListener)
@@ -467,6 +469,8 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
      */
     private fun layoutWindow() {
         val view = rootView ?: return
+        // A missed unlock broadcast must never keep the pet away for good.
+        if (locked && getSystemService(PowerManager::class.java).isInteractive && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) locked = false
         val s = state.value
         val l = computeLayout(s)
         layout.value = l
