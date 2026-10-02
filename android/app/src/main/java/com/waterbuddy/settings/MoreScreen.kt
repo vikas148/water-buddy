@@ -70,6 +70,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.waterbuddy.BuildConfig
 import android.content.Intent
+import com.waterbuddy.config.WAITLIST_GIFT
+import com.waterbuddy.config.giftEnds
 import com.waterbuddy.core.data.config.ConfigRepository
 import com.waterbuddy.core.data.config.Flag
 import com.waterbuddy.core.data.config.RemoteConfig
@@ -292,7 +294,12 @@ fun MoreScreen(
         Text("Settings", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         ProfileCard(history, onOpenPet)
         AccountCard(viewModel)
-        PremiumCard(config.premium.active, onOpenPremium, onOpenShop)
+        PremiumCard(
+            config.premium.active,
+            onOpenPremium,
+            onOpenShop,
+            gift = config.premium.takeIf { it.active && it.gift == WAITLIST_GIFT }?.let { p -> "Your free month for joining early" + (p.giftEnds()?.let { ", until $it" } ?: "") },
+        )
         ReminderHealthBanner()
 
         FrostedCard(Modifier.fillMaxWidth(), padding = 4.dp) {
@@ -477,7 +484,7 @@ private fun ProfileCard(history: History?, onOpenPet: () -> Unit) {
 }
 
 @Composable
-private fun PremiumCard(active: Boolean, onClick: () -> Unit, onOpenShop: () -> Unit) {
+private fun PremiumCard(active: Boolean, onClick: () -> Unit, onOpenShop: () -> Unit, gift: String? = null) {
     FrostedCard(Modifier.fillMaxWidth(), padding = 4.dp) {
         SettingRow(
             Icons.Rounded.AutoAwesome,
@@ -485,7 +492,7 @@ private fun PremiumCard(active: Boolean, onClick: () -> Unit, onOpenShop: () -> 
             if (active) "Premium" else "Get Water Buddy Premium",
             if (active) "Active" else "",
             onClick,
-            subtitle = if (active) null else "Seasonal ponds, premium buddies and your year in Stats",
+            subtitle = if (active) gift else "Seasonal ponds, premium buddies and your year in Stats",
         )
         Divider()
         SettingRow(Icons.Rounded.Storefront, WaterColors.Blue, "Shop", "", onOpenShop, subtitle = "Premium and Droplet packs")

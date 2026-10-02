@@ -19,6 +19,11 @@ class JoinDto {
   @IsIn(['koi', 'olli'])
   buddy: 'koi' | 'olli';
 
+  /** Android launches first; iPhone people hear when it's on iPhone. */
+  @IsOptional()
+  @IsIn(['android', 'iphone'])
+  platform?: 'android' | 'iphone';
+
   @IsOptional()
   @IsString()
   @MaxLength(64)
@@ -88,5 +93,6 @@ export class AdminWaitlistController {
 @Module({
   controllers: [WaitlistController, AdminWaitlistController],
   providers: [WaitlistService],
+  exports: [WaitlistService],
 })
 export class WaitlistModule {}

@@ -13,8 +13,10 @@ interface Person {
   email: string;
   name: string | null;
   buddy: 'koi' | 'olli';
+  platform: 'android' | 'iphone' | null;
   source: string | null;
   referredBy: string | null;
+  claimedAt: string | null;
   createdAt: string;
 }
 
@@ -23,7 +25,9 @@ interface Summary {
   last7d: number;
   last24h: number;
   referred: number;
+  claimed: number;
   weekly: { week: string; signups: number }[];
+  phones: { platform: string; signups: number }[];
   buddies: { buddy: string; signups: number }[];
   sources: { source: string; signups: number }[];
   sharers: { refCode: string; name: string | null; email: string; friends: number }[];
@@ -76,7 +80,8 @@ export default function WaitlistPage() {
       <PageHeader title="Waitlist">
         People who reserved Koi or Olli on the sign-up page before the app is on Google Play. Add <code>?src=</code> to the link
         so you can see which place brings people in. Everyone also gets their own share link; friends who join through it count
-        as referred.
+        as referred. Joining earns 1 month of Premium free: it starts the first time they open the app signed in with the same
+        email (once per person). iPhone people are emailed when the iPhone app is out; their month waits for them.
       </PageHeader>
       <ErrorBox error={error ?? actionError} />
 
@@ -100,11 +105,12 @@ export default function WaitlistPage() {
 
       {data && (
         <>
-          <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
             <Stat label="Signed up" value={data.total.toLocaleString()} />
             <Stat label="Last 7 days" value={data.last7d.toLocaleString()} />
             <Stat label="Last 24 hours" value={data.last24h.toLocaleString()} />
             <Stat label="Came from a friend's link" value={data.referred.toLocaleString()} hint={data.total ? `${Math.round((data.referred / data.total) * 100)}% of everyone` : undefined} />
+            <Stat label="Free month started" value={data.claimed.toLocaleString()} hint="Opened the app with their waitlist email" />
           </div>
 
           <Card className="mb-4">
@@ -117,7 +123,20 @@ export default function WaitlistPage() {
             />
           </Card>
 
-          <div className="mb-4 grid gap-3 md:grid-cols-3">
+          <div className="mb-4 grid gap-3 md:grid-cols-4">
+            <Card>
+              <div className="mb-2 text-sm font-medium text-slate-800">Phone</div>
+              {data.phones.length === 0 && <div className="text-sm text-slate-500">No one yet.</div>}
+              {data.phones.map((p) => (
+                <div key={p.platform} className="flex justify-between text-sm">
+                  <span>{p.platform === 'iphone' ? 'iPhone' : p.platform === 'android' ? 'Android' : p.platform}</span>
+                  <span className="tabular-nums">
+                    {p.signups.toLocaleString()}
+                    {data.total ? <span className="text-slate-400"> · {Math.round((p.signups / data.total) * 100)}%</span> : null}
+                  </span>
+                </div>
+              ))}
+            </Card>
             <Card>
               <div className="mb-2 text-sm font-medium text-slate-800">Buddy reserved</div>
               {data.buddies.length === 0 && <div className="text-sm text-slate-500">No one yet.</div>}
@@ -176,14 +195,16 @@ export default function WaitlistPage() {
               <th className="px-4 py-2 font-medium">Email</th>
               <th className="px-4 py-2 font-medium">Name</th>
               <th className="px-4 py-2 font-medium">Buddy</th>
+              <th className="px-4 py-2 font-medium">Phone</th>
               <th className="px-4 py-2 font-medium">From</th>
+              <th className="px-4 py-2 font-medium">Free month</th>
               <th className="px-4 py-2 font-medium" />
             </tr>
           </thead>
           <tbody>
             {data?.people.length === 0 && (
               <tr>
-                <td className="px-4 py-6 text-center text-slate-500" colSpan={6}>
+                <td className="px-4 py-6 text-center text-slate-500" colSpan={8}>
                   {search ? 'No one matches that search.' : 'No sign-ups yet. Share the link above!'}
                 </td>
               </tr>
@@ -196,7 +217,9 @@ export default function WaitlistPage() {
                 <td className="px-4 py-2">
                   <Badge tone={p.buddy === 'koi' ? 'amber' : 'slate'}>{p.buddy === 'koi' ? 'Koi' : 'Olli'}</Badge>
                 </td>
+                <td className="px-4 py-2">{p.platform === 'iphone' ? 'iPhone' : p.platform === 'android' ? 'Android' : '—'}</td>
                 <td className="px-4 py-2 text-slate-500">{p.referredBy ? 'a friend' : p.source || 'direct'}</td>
+                <td className="px-4 py-2">{p.claimedAt ? <Badge tone="green">Started</Badge> : <span className="text-slate-400">Waiting</span>}</td>
                 <td className="px-4 py-2 text-right">
                   <Button onClick={() => remove(p)}>Remove</Button>
                 </td>

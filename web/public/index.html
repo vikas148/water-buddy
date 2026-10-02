@@ -9,7 +9,7 @@
 <link rel="icon" href="/koi.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Meet Koi, your tiny hydration buddy 🐟💧">
-<meta property="og:description" content="A pond pet that reminds you to drink water. Reserve your Koi before Water Buddy launches.">
+<meta property="og:description" content="A pond pet that reminds you to drink water. Join before launch and get 1 month of Premium free.">
 <meta property="og:url" content="https://waterbuddy.web.app/">
 <meta property="og:image" content="https://waterbuddy.web.app/og.png">
 <meta property="og:image:width" content="1200">
@@ -66,6 +66,24 @@
   main { max-width: 480px; margin: 0 auto; padding: 0 16px 40px; }
   h1 { font-weight: 900; font-size: clamp(28px, 7.5vw, 38px); line-height: 1.1; margin: 16px 0 8px; text-align: center; letter-spacing: -.5px; }
   .lead { text-align: center; color: var(--muted); margin: 0 0 14px; }
+  .perk {
+    display: flex; align-items: center; gap: 10px; margin: 0 auto 14px; max-width: 420px; padding: 12px 16px; border-radius: 18px;
+    background: linear-gradient(90deg, #FFF3D6, #FFE7EC); font-weight: 800; font-size: 16px; line-height: 1.3;
+  }
+  .perk .gift { font-size: 28px; flex: none; }
+  .perk small { display: block; font-weight: 600; color: var(--muted); font-size: 13px; }
+  .phones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .phone { position: relative; cursor: pointer; }
+  .phone input { position: absolute; opacity: 0; }
+  .phone span {
+    display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; border: 2px solid var(--line);
+    border-radius: 16px; font-weight: 800; transition: border-color .15s, background .15s;
+  }
+  .phone input:checked + span { border-color: var(--blue); background: #EAF2FF; }
+  .phone input:focus-visible + span { outline: 3px solid #9cc0ff; outline-offset: 2px; }
+  .note { margin: 10px 0 0; padding: 10px 12px; border-radius: 14px; background: #F1F4FA; color: var(--muted); font-size: 14px; }
+  .hint { margin: -8px 0 14px; color: var(--muted); font-size: 13px; }
+  .gift-box { margin: 4px 0 14px; padding: 12px 14px; border-radius: 16px; background: linear-gradient(90deg, #FFF3D6, #FFE7EC); color: var(--navy) !important; font-weight: 700; font-size: 15px; }
   .proof { text-align: center; font-weight: 800; color: var(--blue-dark); margin: 0 0 18px; min-height: 1.5em; }
 
   .card { background: var(--card); border-radius: 26px; padding: 22px 18px; scroll-margin-top: 12px; box-shadow: 0 10px 30px rgba(29, 43, 79, .10); }
@@ -158,12 +176,13 @@
 <main>
   <h1>Meet Koi, your tiny hydration buddy</h1>
   <p class="lead">A little pond pet who reminds you to drink, cheers every glass and blows you a kiss when you hit your goal. Coming soon to Google Play.</p>
+  <p class="perk"><span class="gift">🎁</span><span>Join before launch and get 1 month of Premium free<small>Seasonal ponds, premium buddies and more, on us.</small></span></p>
   <p class="proof" id="proof" aria-live="polite"></p>
 
   <section class="card" id="join-card" aria-labelledby="join-title">
     <form id="join" novalidate>
       <h2 id="join-title">Reserve your buddy</h2>
-      <p class="sub">Join the waitlist and we'll tell you the moment Water Buddy is ready.</p>
+      <p class="sub">Join the waitlist: we'll tell you the moment Water Buddy is ready, and your free month of Premium will be waiting.</p>
       <fieldset>
         <legend>Pick your buddy</legend>
         <div class="buddies">
@@ -177,10 +196,19 @@
           </label>
         </div>
       </fieldset>
+      <fieldset>
+        <legend>Which phone do you use?</legend>
+        <div class="phones">
+          <label class="phone"><input type="radio" name="platform" value="android" checked><span>🤖 Android</span></label>
+          <label class="phone"><input type="radio" name="platform" value="iphone"><span>🍎 iPhone</span></label>
+        </div>
+        <p class="note" id="iphone-note" hidden>Water Buddy comes to Android first. Join anyway: we'll email you when it's on iPhone, and your free month will be waiting.</p>
+      </fieldset>
       <label class="field" for="name">First name <span>(optional)</span></label>
       <input type="text" id="name" name="name" autocomplete="given-name" maxlength="60" placeholder="What should Koi call you?">
       <label class="field" for="email">Email</label>
-      <input type="email" id="email" name="email" autocomplete="email" inputmode="email" maxlength="254" placeholder="you@example.com" required>
+      <input type="email" id="email" name="email" autocomplete="email" inputmode="email" maxlength="254" placeholder="you@gmail.com" required>
+      <p class="hint" id="email-hint">Use the Google account you'll sign in to the app with, so your free month finds you.</p>
       <div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
       <label class="consent"><input type="checkbox" id="consent" required><span>Email me when Water Buddy launches. No spam, just one hello when it's ready.</span></label>
       <button type="submit" id="submit">Reserve my Koi 🐟</button>
@@ -192,6 +220,7 @@
       <div class="stage" aria-hidden="true"><img class="koi" id="done-buddy" src="/koi.svg" alt=""><span class="kiss">💋</span></div>
       <p class="place" id="place" tabindex="-1"></p>
       <p id="done-text"></p>
+      <p class="gift-box" id="done-gift"></p>
       <p class="share-title">Tag a friend who forgets to drink water 👇</p>
       <div class="row">
         <button type="button" id="share">Share with a friend</button>
@@ -223,6 +252,21 @@
   const names = { koi: 'Koi', olli: 'Olli' };
   const buddy = () => form.querySelector('input[name=buddy]:checked').value;
 
+  const platform = () => form.querySelector('input[name=platform]:checked').value;
+  const phoneChanged = () => {
+    const iphone = platform() === 'iphone';
+    $('iphone-note').hidden = !iphone;
+    $('email-hint').textContent = iphone
+      ? "Use the email you'll sign in to the app with, so your free month finds you."
+      : "Use the Google account you'll sign in to the app with, so your free month finds you.";
+  };
+  // A good first guess from the browser; people can change it.
+  if (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+    form.querySelector('input[name=platform][value=iphone]').checked = true;
+  }
+  form.querySelectorAll('input[name=platform]').forEach((r) => r.addEventListener('change', phoneChanged));
+  phoneChanged();
+
   const label = () => { submit.textContent = buddy() === 'koi' ? 'Reserve my Koi 🐟' : 'Reserve my Olli 🦦'; };
   form.querySelectorAll('input[name=buddy]').forEach((r) => r.addEventListener('change', label));
 
@@ -242,6 +286,9 @@
     $('done').hidden = false;
     $('done-buddy').src = `/${j.buddy}.svg`;
     $('place').textContent = j.position ? `You're #${j.position.toLocaleString()} in the pond! 🎉` : `You're in the pond! 🎉`;
+    $('done-gift').textContent = j.platform === 'iphone'
+      ? `🎁 Your free month of Premium is saved. When Water Buddy comes to iPhone, sign in with ${j.email} and it unlocks.`
+      : `🎁 Your free month of Premium is saved. Sign in to the app with ${j.email} and it unlocks automatically.`;
     $('done-text').textContent = j.already
       ? `You were already on the list. We'll email ${j.email} as soon as ${names[j.buddy]} is ready.`
       : `We'll email ${j.email} as soon as ${names[j.buddy]} is ready.`;
@@ -276,14 +323,14 @@
       const res = await fetch(`${API}/v1/waitlist`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, name: $('name').value.trim() || undefined, buddy: buddy(), source: source || undefined, ref: ref || undefined, website: form.website.value || undefined }),
+        body: JSON.stringify({ email, name: $('name').value.trim() || undefined, buddy: buddy(), platform: platform(), source: source || undefined, ref: ref || undefined, website: form.website.value || undefined }),
       });
       if (res.status === 429) throw new Error('Too many tries from here. Please wait a few minutes.');
       if (res.status === 400) throw new Error('That email address doesn\'t look right. Please check it.');
       if (!res.ok) throw new Error('Something went wrong. Please try again.');
       const d = await res.json();
-      const j = { position: d.position, refCode: d.refCode, buddy: buddy(), email, already: d.alreadyJoined };
-      if (d.refCode) store.set({ position: j.position, refCode: j.refCode, buddy: j.buddy, email });
+      const j = { position: d.position, refCode: d.refCode, buddy: buddy(), platform: platform(), email, already: d.alreadyJoined };
+      if (d.refCode) store.set({ position: j.position, refCode: j.refCode, buddy: j.buddy, platform: j.platform, email });
       showDone(j, true);
     } catch (err) {
       error.textContent = err instanceof TypeError ? 'No connection. Please check your internet and try again.' : err.message;

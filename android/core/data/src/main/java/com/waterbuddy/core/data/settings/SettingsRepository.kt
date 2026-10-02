@@ -138,6 +138,13 @@ class SettingsRepository @Inject constructor(
         }
     }
 
+    /** The gifted Premium (its end date) already thanked for, so the thank-you shows once. */
+    val premiumGiftSeen: Flow<String?> = store.data.map { it[PREMIUM_GIFT_SEEN] }
+
+    suspend fun setPremiumGiftSeen(until: String) {
+        store.edit { it[PREMIUM_GIFT_SEEN] = until }
+    }
+
     val soundEffects: Flow<Boolean> = store.data.map { it[SOUND_EFFECTS] ?: true }
 
     suspend fun setSoundEffects(on: Boolean) {
@@ -240,6 +247,7 @@ class SettingsRepository @Inject constructor(
         val DISPLAY_NAME = stringPreferencesKey("display_name")
         val POND_THEME = stringPreferencesKey("pond_theme")
         val SOUND_EFFECTS = booleanPreferencesKey("sound_effects")
+        val PREMIUM_GIFT_SEEN = stringPreferencesKey("premium_gift_seen")
         val REMINDER_TONE = stringPreferencesKey("reminder_tone")
         val REMINDER_LOUD = booleanPreferencesKey("reminder_loud")
         val REMINDER_VOLUME = intPreferencesKey("reminder_volume")

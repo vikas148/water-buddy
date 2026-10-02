@@ -67,8 +67,10 @@ and we never sell your data or use it for advertising.</p>
 
 <h2>The waitlist</h2>
 <p>If you join the waitlist on our website, we keep your email address, the name you give (if any), the buddy you
-picked, and which link brought you (for example a friend's share link). We use it only to tell you when Water Buddy
-is ready and never sell it. To be taken off the list, write to ${contact()}.</p>
+picked, which phone you use (Android or iPhone), and which link brought you (for example a friend's share link). We use
+it only to tell you when Water Buddy is ready on your phone and to give you the free month of Premium promised for
+joining: when you first open the app signed in with the same email, we match it to the waitlist once. We never sell it.
+To be taken off the list, write to ${contact()}.</p>
 
 <h2>What happens on your phone only</h2>
 <p>Reminders are planned on your phone, and a reminder sound you pick stays on your phone. The peeking buddy (if you

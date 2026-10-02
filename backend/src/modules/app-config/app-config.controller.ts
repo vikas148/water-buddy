@@ -2,6 +2,7 @@ import { Controller, Get, Headers, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthUser, FirebaseAuthGuard } from '../../common/guards/firebase-auth.guard';
+import { WaitlistService } from '../waitlist/waitlist.service';
 import { AppConfigService } from './app-config.service';
 
 /**
@@ -12,7 +13,10 @@ import { AppConfigService } from './app-config.service';
 @UseGuards(FirebaseAuthGuard)
 @Controller('v1/config')
 export class AppConfigController {
-  constructor(private readonly service: AppConfigService) {}
+  constructor(
+    private readonly service: AppConfigService,
+    private readonly waitlist: WaitlistService,
+  ) {}
 
   @Get()
   async getConfig(
@@ -27,6 +31,8 @@ export class AppConfigController {
     const region = country && /^[A-Za-z]{2}$/.test(country) ? country.toUpperCase() : null;
     const ctx = { userId: user.id, appVersion: version, country: region, locale: language?.split(',')[0]?.trim() || null };
     await this.service.touchUser(ctx);
+    // Joined the waitlist with this account's email: the free month starts now (once), and is in this answer.
+    await this.waitlist.claimFreePremium(user.id).catch(() => false);
     const { body, etag } = await this.service.configFor(ctx);
     res.setHeader('ETag', etag);
     res.setHeader('Cache-Control', 'private, no-cache');

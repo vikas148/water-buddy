@@ -12,6 +12,7 @@ import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.waterbuddy.core.data.config.ConfigRepository
 import com.waterbuddy.core.data.social.AccountRestore
 import com.waterbuddy.core.data.sync.SyncScheduler
 import com.waterbuddy.core.network.AuthSession
@@ -44,6 +45,7 @@ class GoogleSignIn @Inject constructor(
     private val session: AuthSession,
     private val restore: AccountRestore,
     private val scheduler: SyncScheduler,
+    private val config: ConfigRepository,
 ) {
     /** The OAuth web client from google-services.json; missing until Google sign-in is set up in Firebase. */
     private val webClientId: String?
@@ -72,6 +74,8 @@ class GoogleSignIn @Inject constructor(
             // A Google account used before: bring back its pond. (A linked guest keeps what's on the phone.)
             val restored = result.switched && runCatching { restore.restore() }.getOrDefault(false)
             scheduler.requestAccountSync(Duration.ZERO)
+            // The email is now on the account: if it was on the waitlist, the free month of Premium starts.
+            runCatching { config.refresh() }.onFailure { Log.w(TAG, "Config refresh after sign-in", it) }
             GoogleSignInOutcome.SignedIn(result.email, result.name, restored)
         } catch (e: CancellationException) {
             throw e

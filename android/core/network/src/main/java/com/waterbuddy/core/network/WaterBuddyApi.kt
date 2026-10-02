@@ -213,6 +213,8 @@ data class PremiumDto(
     val state: String? = null,
     val inTrial: Boolean = false,
     val autoRenew: Boolean = false,
+    /** Promo Premium given as a gift: "waitlist" for the free month for joining before launch. */
+    val gift: String? = null,
 )
 
 /** A checked Droplet pack: how many Droplets it just added (0 if already added) and the new balance. */

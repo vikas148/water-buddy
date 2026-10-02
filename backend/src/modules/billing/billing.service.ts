@@ -33,6 +33,8 @@ export interface Entitlement {
   state: string | null;
   inTrial: boolean;
   autoRenew: boolean;
+  /** Promo Premium that was a gift the app can mention: 'waitlist' (the free month for joining before launch). */
+  gift: string | null;
 }
 
 /** Play's real-time developer notification types (subscriptionNotification.notificationType). */
@@ -80,7 +82,8 @@ export class BillingService {
         [userId, ENTITLED_STATES],
       ),
       this.db.query(
-        'SELECT max(expires_at) AS until FROM promo_entitlements WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()',
+        `SELECT expires_at AS until, source FROM promo_entitlements
+         WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now() ORDER BY expires_at DESC LIMIT 1`,
         [userId],
       ),
     ]);
@@ -94,11 +97,15 @@ export class BillingService {
         state: s.state,
         inTrial: s.in_trial,
         autoRenew: s.auto_renew ?? false,
+        gift: null,
       };
     }
-    const until = promo.rows[0]?.until;
-    if (until) return { premium: true, until: new Date(until).toISOString(), source: 'promo', plan: null, state: null, inTrial: false, autoRenew: false };
-    return { premium: false, until: null, source: null, plan: null, state: null, inTrial: false, autoRenew: false };
+    const p = promo.rows[0];
+    if (p) {
+      const gift = p.source === 'admin' ? null : p.source;
+      return { premium: true, until: new Date(p.until).toISOString(), source: 'promo', plan: null, state: null, inTrial: false, autoRenew: false, gift };
+    }
+    return { premium: false, until: null, source: null, plan: null, state: null, inTrial: false, autoRenew: false, gift: null };
   }
 
   private async fetch(token: string): Promise<PlaySubscription> {

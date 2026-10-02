@@ -9,6 +9,7 @@ export interface JoinInput {
   email: string;
   name?: string;
   buddy: 'koi' | 'olli';
+  platform?: 'android' | 'iphone';
   source?: string;
   ref?: string;
 }
@@ -58,11 +59,11 @@ export class WaitlistService {
     const already = !!row;
     if (!row) {
       const inserted = await this.db.query(
-        `INSERT INTO waitlist (email, name, buddy, source, referred_by, ref_code)
-         VALUES ($1, $2, $3, $4, (SELECT ref_code FROM waitlist WHERE ref_code = $5), $6)
+        `INSERT INTO waitlist (email, name, buddy, platform, source, referred_by, ref_code)
+         VALUES ($1, $2, $3, $4, $5, (SELECT ref_code FROM waitlist WHERE ref_code = $6), $7)
          ON CONFLICT ((lower(email))) DO NOTHING
          RETURNING ref_code, created_at`,
-        [email, name, input.buddy, tag(input.source, 32), ref, randomBytes(4).toString('hex')],
+        [email, name, input.buddy, input.platform ?? null, tag(input.source, 32), ref, randomBytes(4).toString('hex')],
       );
       // Two sign-ups with the same email at once: the other one won.
       row = inserted.rows[0] ?? (await this.db.query('SELECT ref_code, created_at FROM waitlist WHERE lower(email) = lower($1)', [email])).rows[0];
@@ -75,6 +76,26 @@ export class WaitlistService {
     return { position: place.rows[0].n as number, refCode: row.ref_code as string, alreadyJoined: already };
   }
 
+  /**
+   * The free month for joining before launch: the first time an account with a waitlist email opens
+   * the app, it gets [FREE_PREMIUM] of promo Premium. Once per waitlist entry, ever. Returns true when
+   * it was granted just now.
+   */
+  async claimFreePremium(userId: string): Promise<boolean> {
+    const { rows } = await this.db.query(
+      `WITH entry AS (
+         UPDATE waitlist SET claimed_by = $1, claimed_at = now()
+         WHERE claimed_at IS NULL AND lower(email) = (SELECT lower(email) FROM users WHERE id = $1 AND email IS NOT NULL)
+         RETURNING id
+       )
+       INSERT INTO promo_entitlements (user_id, expires_at, reason, source)
+       SELECT $1, now() + interval '${FREE_PREMIUM}', 'Free month for joining the waitlist before launch', 'waitlist' FROM entry
+       RETURNING expires_at`,
+      [userId],
+    );
+    return rows.length > 0;
+  }
+
   async count() {
     const { rows } = await this.db.query('SELECT count(*)::int AS n FROM waitlist');
     return { count: rows[0].n as number };
@@ -83,12 +104,13 @@ export class WaitlistService {
   /** For the admin panel: totals, sign-ups per week, by buddy and source, top sharers, and the latest people. */
   async summary(search?: string) {
     const q = search?.trim();
-    const [totals, weekly, buddies, sources, sharers, people] = await Promise.all([
+    const [totals, weekly, buddies, sources, sharers, people, phones] = await Promise.all([
       this.db.query(
         `SELECT count(*)::int AS total,
                 count(*) FILTER (WHERE created_at >= now() - interval '7 days')::int AS last_7d,
                 count(*) FILTER (WHERE created_at >= now() - interval '1 day')::int AS last_24h,
-                count(*) FILTER (WHERE referred_by IS NOT NULL)::int AS referred
+                count(*) FILTER (WHERE referred_by IS NOT NULL)::int AS referred,
+                count(*) FILTER (WHERE claimed_at IS NOT NULL)::int AS claimed
          FROM waitlist`,
       ),
       this.db.query(
@@ -105,11 +127,12 @@ export class WaitlistService {
          GROUP BY r.id ORDER BY friends DESC, r.created_at LIMIT 10`,
       ),
       this.db.query(
-        `SELECT id, email, name, buddy, source, referred_by, created_at FROM waitlist
+        `SELECT id, email, name, buddy, platform, source, referred_by, claimed_at, created_at FROM waitlist
          WHERE $1::text IS NULL OR email ILIKE '%' || $1 || '%' OR name ILIKE '%' || $1 || '%'
          ORDER BY created_at DESC LIMIT 200`,
         [q || null],
       ),
+      this.db.query(`SELECT COALESCE(platform, '(not asked)') AS platform, count(*)::int AS signups FROM waitlist GROUP BY 1 ORDER BY signups DESC`),
     ]);
     const t = totals.rows[0];
     return {
@@ -117,20 +140,26 @@ export class WaitlistService {
       last7d: t.last_7d,
       last24h: t.last_24h,
       referred: t.referred,
+      claimed: t.claimed,
       weekly: weekly.rows,
+      phones: phones.rows,
       buddies: buddies.rows,
       sources: sources.rows,
       sharers: sharers.rows.map((r) => ({ refCode: r.ref_code, name: r.name, email: r.email, friends: r.friends })),
       people: people.rows.map((r) => ({
-        id: r.id, email: r.email, name: r.name, buddy: r.buddy, source: r.source, referredBy: r.referred_by, createdAt: r.created_at,
+        id: r.id, email: r.email, name: r.name, buddy: r.buddy, platform: r.platform, source: r.source, referredBy: r.referred_by,
+        claimedAt: r.claimed_at, createdAt: r.created_at,
       })),
     };
   }
 
   async csv() {
-    const { rows } = await this.db.query('SELECT created_at, email, name, buddy, source, referred_by, ref_code FROM waitlist ORDER BY created_at');
-    const head = 'joined_at,email,name,buddy,source,referred_by,ref_code';
-    return [head, ...rows.map((r) => [r.created_at, r.email, r.name, r.buddy, r.source, r.referred_by, r.ref_code].map(csvCell).join(','))].join('\n') + '\n';
+    const { rows } = await this.db.query(
+      'SELECT created_at, email, name, buddy, platform, source, referred_by, ref_code, claimed_at FROM waitlist ORDER BY created_at',
+    );
+    const head = 'joined_at,email,name,buddy,phone,source,referred_by,ref_code,free_month_claimed_at';
+    const cells = (r: Record<string, unknown>) => [r.created_at, r.email, r.name, r.buddy, r.platform, r.source, r.referred_by, r.ref_code, r.claimed_at];
+    return [head, ...rows.map((r) => cells(r).map(csvCell).join(','))].join('\n') + '\n';
   }
 
   /** Someone asked to be taken off the list. */
@@ -142,5 +171,7 @@ export class WaitlistService {
   }
 }
 
+/** How much Premium joining before launch is worth. */
+export const FREE_PREMIUM = '1 month';
 const LIMIT = 5;
 const WINDOW_MS = 10 * 60_000;
