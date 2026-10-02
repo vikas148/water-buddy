@@ -1,0 +1,17 @@
+<!-- Launcher icon background: a sky-to-pond blue with a few bubbles. Generated with Olli's colours. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M0,0 H108 V108 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="0" android:endX="54" android:endY="108">
+                <item android:offset="0" android:color="#FF8FCBFF" />
+                <item android:offset="0.55" android:color="#FF55A2FF" />
+                <item android:offset="1" android:color="#FF2F7BF5" />
+            </gradient>
+        </aapt:attr>
+    </path>
+<path android:pathData="M21.8,30 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0 Z" android:fillColor="#FFFFFFFF" android:fillAlpha="0.35" />
+<path android:pathData="M31.2,22 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0 Z" android:fillColor="#FFFFFFFF" android:fillAlpha="0.3" />
+<path android:pathData="M79.6,26 a2.4,2.4 0 1,0 4.8,0 a2.4,2.4 0 1,0 -4.8,0 Z" android:fillColor="#FFFFFFFF" android:fillAlpha="0.3" />
+<path android:pathData="M86.6,36 a1.4,1.4 0 1,0 2.8,0 a1.4,1.4 0 1,0 -2.8,0 Z" android:fillColor="#FFFFFFFF" android:fillAlpha="0.25" />
+</vector>

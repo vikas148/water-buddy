@@ -3,6 +3,9 @@ package com.waterbuddy
 import android.content.Intent
 import android.media.AudioManager
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.animation.AccelerateInterpolator
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -27,7 +30,17 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Olli pops out of the pond (drawable/splash_animated.xml) while the app gets ready.
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        val shownAt = SystemClock.uptimeMillis()
+        // Long enough to see the animation, and until the first screen is known.
+        splash.setKeepOnScreenCondition { viewModel.start.value == null || SystemClock.uptimeMillis() - shownAt < SPLASH_MIN_MS }
+        splash.setOnExitAnimationListener { provider ->
+            // Olli comes closer as the pond fades into the app.
+            provider.iconView.animate().scaleX(1.4f).scaleY(1.4f).setDuration(EXIT_MS).setInterpolator(AccelerateInterpolator()).start()
+            provider.view.animate().alpha(0f).setStartDelay(EXIT_MS / 3).setDuration(EXIT_MS).withEndAction { provider.remove() }.start()
+        }
         // The volume keys control the buddy sounds (media volume) while the app is open.
         volumeControlStream = AudioManager.STREAM_MUSIC
         enableEdgeToEdge()
@@ -73,6 +86,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private companion object {
+        const val SPLASH_MIN_MS = 1000L
+        const val EXIT_MS = 300L
     }
 
     override fun onNewIntent(intent: Intent) {

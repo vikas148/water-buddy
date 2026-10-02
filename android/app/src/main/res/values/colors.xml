@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Same as WaterColors in core/designsystem. -->
+    <color name="wb_blue">#FF2F7BF5</color>
+    <color name="wb_cream">#FFF7F4EE</color>
+</resources>

@@ -26,10 +26,12 @@ crashlyticsPlugin = "3.0.8"
 rive = "11.12.1"
 billing = "9.1.0"
 credentials = "1.5.0"
+splashscreen = "1.0.1"
 googleId = "1.1.1"
 junit = "4.13.2"
 
 [libraries]
+androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "splashscreen" }
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 androidx-credentials-play = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 google-id = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleId" }

@@ -1,0 +1,46 @@
+<!-- Start-up animation: Olli pops up out of the pond, a ripple spreads, the water moves and he blinks. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:drawable="@drawable/splash_icon">
+    <target android:name="olli">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="translateY" android:valueFrom="34" android:valueTo="0"
+                android:startOffset="80" android:duration="620"
+                android:interpolator="@android:anim/overshoot_interpolator" />
+        </aapt:attr>
+    </target>
+    <target android:name="eyes">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="1" android:valueTo="0.12"
+                    android:startOffset="820" android:duration="90" />
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="0.12" android:valueTo="1"
+                    android:startOffset="910" android:duration="110" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="ripple">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:valueFrom="0.3" android:valueTo="1.25"
+                    android:startOffset="250" android:duration="700" android:interpolator="@android:anim/decelerate_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="0.3" android:valueTo="1.25"
+                    android:startOffset="250" android:duration="700" android:interpolator="@android:anim/decelerate_interpolator" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="ring">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0" android:valueTo="0.9"
+                    android:startOffset="250" android:duration="120" />
+                <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0.9" android:valueTo="0"
+                    android:duration="580" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="waves">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="translateX" android:valueFrom="0" android:valueTo="-36"
+                android:duration="1100" android:interpolator="@android:anim/linear_interpolator" />
+        </aapt:attr>
+    </target>
+</animated-vector>
