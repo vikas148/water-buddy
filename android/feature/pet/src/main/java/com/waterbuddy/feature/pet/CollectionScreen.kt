@@ -23,7 +23,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -96,6 +98,14 @@ class CollectionViewModel @Inject constructor(
     private val messages = Channel<String>(Channel.BUFFERED)
     val snackbar: Flow<String> = messages.receiveAsFlow()
 
+    /** Items waiting for the server (buying), so their button can say so and not be pressed twice. */
+    private val _busy = MutableStateFlow<Set<String>>(emptySet())
+    val busy: StateFlow<Set<String>> = _busy
+
+    private fun working(slug: String, on: Boolean) {
+        _busy.value = if (on) _busy.value + slug else _busy.value - slug
+    }
+
     init {
         refresh()
     }
@@ -109,18 +119,21 @@ class CollectionViewModel @Inject constructor(
     }
 
     fun adopt(pet: PetDto) {
+        if (pet.slug in _busy.value) return
+        working(pet.slug, true)
         viewModelScope.launch {
             repository.adopt(pet.slug)
                 .onSuccess { messages.send(if (pet.kind == "decor") "${pet.name} added to your pond! 🎉" else "Welcome, ${pet.youngName ?: pet.name}! 🎉") }
                 .onFailure { messages.send(it.problem.message) }
+            working(pet.slug, false)
         }
     }
 
+    /** The decoration flips at once (the sheet shows it); a message only if the server says no. */
     fun place(pet: PetDto, on: Boolean) {
         viewModelScope.launch {
             repository.place(pet.slug, on)
-                .onSuccess { messages.send(if (on) "${pet.name} added to your pond!" else "${pet.name} put away") }
-                .onFailure { messages.send(it.problem.message) }
+                .onFailure { messages.send("Couldn't ${if (on) "add ${pet.name} to" else "take ${pet.name} out of"} your pond. ${it.problem.message}") }
         }
     }
 
@@ -149,6 +162,7 @@ fun CollectionScreen(onOpenPremium: () -> Unit, onOpenShop: () -> Unit = {}, vie
     val localBest by viewModel.localBestStreak.collectAsStateWithLifecycle()
     val loading by viewModel.loading.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val busy by viewModel.busy.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var selected by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { viewModel.snackbar.collect { snackbar.showSnackbar(it) } }
@@ -216,7 +230,7 @@ fun CollectionScreen(onOpenPremium: () -> Unit, onOpenShop: () -> Unit = {}, vie
     val pet = c?.pets?.firstOrNull { it.slug == selected }
     if (pet != null && c != null && pet.kind == "decor") {
         ModalBottomSheet(onDismissRequest = { selected = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            DecorSheet(pet, c.droplets, onBuy = { viewModel.adopt(pet) }, onPlace = { on -> viewModel.place(pet, on) }, onOpenShop = { selected = null; onOpenShop() })
+            DecorSheet(pet, c.droplets, buying = pet.slug in busy, onBuy = { viewModel.adopt(pet) }, onPlace = { on -> viewModel.place(pet, on) }, onOpenShop = { selected = null; onOpenShop() })
         }
     } else if (pet != null && c != null) {
         // Fully open, so the Adopt button is never hidden below the fold.
@@ -228,6 +242,7 @@ fun CollectionScreen(onOpenPremium: () -> Unit, onOpenShop: () -> Unit = {}, vie
                 droplets = c.droplets,
                 active = c.active == pet.slug,
                 premium = premium,
+                adopting = pet.slug in busy,
                 onAdopt = { viewModel.adopt(pet) },
                 onOpenPremium = { selected = null; onOpenPremium() },
                 onOpenShop = { selected = null; onOpenShop() },
@@ -265,7 +280,7 @@ private fun DecorCard(d: PetDto, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DecorSheet(d: PetDto, droplets: Int, onBuy: () -> Unit, onPlace: (Boolean) -> Unit, onOpenShop: () -> Unit) {
+private fun DecorSheet(d: PetDto, droplets: Int, buying: Boolean, onBuy: () -> Unit, onPlace: (Boolean) -> Unit, onOpenShop: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -274,20 +289,39 @@ private fun DecorSheet(d: PetDto, droplets: Int, onBuy: () -> Unit, onPlace: (Bo
         PondDecorPreview(d.slug, Modifier.size(160.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFFDDF1FB)))
         Text(d.name, style = MaterialTheme.typography.headlineSmall)
         Text(d.description, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (d.owned) PlacedStatus(d.placed)
         when {
             !d.owned -> {
                 val short = d.price - droplets
                 PrimaryButton(
-                    if (short > 0) "$short more Droplets needed" else "Buy for ${d.price} Droplets",
+                    when {
+                        buying -> "Buying…"
+                        short > 0 -> "$short more Droplets needed"
+                        else -> "Buy for ${d.price} Droplets"
+                    },
                     onClick = onBuy,
-                    enabled = short <= 0,
+                    enabled = short <= 0 && !buying,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (short > 0) TextButton(onClick = onOpenShop) { Text("Get Droplets in the Shop") }
             }
-            d.placed -> PrimaryButton("Put it away", onClick = { onPlace(false) }, modifier = Modifier.fillMaxWidth())
-            else -> PrimaryButton("Show in my pond", onClick = { onPlace(true) }, modifier = Modifier.fillMaxWidth())
+            d.placed -> PrimaryButton("Take it out of my pond", onClick = { onPlace(false) }, modifier = Modifier.fillMaxWidth())
+            else -> PrimaryButton("Put it in my pond", onClick = { onPlace(true) }, modifier = Modifier.fillMaxWidth())
         }
+    }
+}
+
+/** Whether an owned decoration is in the pond right now: a green tick, or a grey "not in". */
+@Composable
+private fun PlacedStatus(placed: Boolean) {
+    val color = if (placed) WaterColors.Leaf else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(if (placed) Icons.Rounded.CheckCircle else Icons.Rounded.RemoveCircleOutline, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+        Text(if (placed) "In your pond" else "Not in your pond", style = MaterialTheme.typography.labelLarge, color = color)
     }
 }
 
@@ -343,6 +377,7 @@ private fun BuddySheet(
     droplets: Int,
     active: Boolean,
     premium: Boolean,
+    adopting: Boolean,
     onAdopt: () -> Unit,
     onActivate: () -> Unit,
     onOpenPremium: () -> Unit,
@@ -376,9 +411,13 @@ private fun BuddySheet(
             else -> {
                 val short = pet.price - droplets
                 PrimaryButton(
-                    if (short > 0) "$short more Droplets needed" else "Adopt for ${pet.price} Droplets",
+                    when {
+                        adopting -> "Adopting…"
+                        short > 0 -> "$short more Droplets needed"
+                        else -> "Adopt for ${pet.price} Droplets"
+                    },
                     onClick = onAdopt,
-                    enabled = short <= 0,
+                    enabled = short <= 0 && !adopting,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (short > 0) TextButton(onClick = onOpenShop) { Text("Get Droplets in the Shop") }

@@ -147,8 +147,8 @@ class SettingsRepository @Inject constructor(
     /** The buddy in the pond, remembered so every screen (and the overlay) shows it offline too. */
     val activeBuddy: Flow<ActiveBuddy> = store.data.map {
         ActiveBuddy(
-            slug = it[BUDDY_SLUG] ?: "olli",
-            name = it[BUDDY_NAME] ?: "Olli",
+            slug = it[BUDDY_SLUG] ?: "koi",
+            name = it[BUDDY_NAME] ?: "Koi",
             youngName = it[BUDDY_YOUNG_NAME],
             evolvesAtStreak = it[BUDDY_EVOLVES_AT],
         )
@@ -166,7 +166,7 @@ class SettingsRepository @Inject constructor(
     /** A friend's buddy visiting the pond after they nudged. */
     val visit: Flow<Visit?> = store.data.map { p ->
         val at = p[VISIT_AT] ?: return@map null
-        Visit(p[VISIT_NAME] ?: "A friend", p[VISIT_PET] ?: "olli", at)
+        Visit(p[VISIT_NAME] ?: "A friend", p[VISIT_PET] ?: "koi", at)
     }
 
     suspend fun setVisit(v: Visit) {

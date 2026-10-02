@@ -1,6 +1,8 @@
 package com.waterbuddy.feature.overlay
 
 import android.annotation.SuppressLint
+import android.app.KeyguardManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -13,11 +15,11 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.media.AudioManager
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
@@ -71,7 +73,6 @@ import dagger.hilt.android.AndroidEntryPoint
 import java.time.Duration
 import java.time.Instant
 import javax.inject.Inject
-import kotlin.math.abs
 import kotlin.math.hypot
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -86,11 +87,13 @@ import kotlinx.coroutines.launch
  * The opt-in edge-peeking pet: a small overlay window over other apps.
  *
  * - The window is exactly the size of what's drawn, so it never blocks touches elsewhere.
- * - Hidden (and not touchable) while the screen is off, during calls, when another app is
- *   full screen, or for an hour when the user asks. While tucked away the pet is a still
- *   image, so no frames are rendered.
- * - Tap for quick actions (log, snooze, skip, pet, hide). Logging always takes a deliberate
- *   second step or a swipe up, so a stray touch at the screen edge never logs water.
+ * - Gone (window removed, nothing drawn) while the screen is off or locked, during calls, when
+ *   another app is full screen, or for an hour when the user asks. It waves when the phone
+ *   is unlocked again.
+ * - While tucked away the pet is still, with a small quiet move every few seconds; frames are
+ *   only drawn during those moves.
+ * - Tap for quick actions (log, snooze, skip, pet, hide). Logging is always the menu's button,
+ *   so a stray touch or drag at the screen edge never logs water.
  * - Drag to move along an edge or to another one (left, right, bottom).
  */
 @AndroidEntryPoint
@@ -137,7 +140,8 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
     private var reminderDue = false
 
     private var appInForeground = false
-    private var screenOff = false
+    /** Screen off, or on but still at the lock screen. */
+    private var locked = false
     private var inCall = false
     private var otherAppFullscreen = false
     private var hiddenUntilMs = 0L
@@ -147,6 +151,7 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
         savedStateController.performRestore(null)
         super.onCreate()
         isRunning = true
+        locked = !getSystemService(PowerManager::class.java).isInteractive || getSystemService(KeyguardManager::class.java).isKeyguardLocked
         startInForeground()
         if (!Settings.canDrawOverlays(this)) {
             stopSelf()
@@ -160,7 +165,7 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
         ContextCompat.registerReceiver(
             this,
             screenReceiver,
-            IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) },
+            IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT) },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -179,6 +184,13 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
         }
         lifecycleScope.launch { settings.appearance.collect { appearance.value = it } }
         lifecycleScope.launch {
+            collection.buddy.map { it.name }.distinctUntilChanged().collect { name ->
+                buddyName = name
+                prefs.edit().putString(KEY_BUDDY_NAME, name).apply()
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification())
+            }
+        }
+        lifecycleScope.launch {
             config.config.collect { c ->
                 snoozeMinutes.value = c.snoozeMinutes
                 // Turned off from the admin panel: step aside until it's back on.
@@ -189,7 +201,7 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
             observeToday().collect { status ->
                 mood.value = status.mood
                 glassMl.value = status.settings.glassMl
-                // Water logged somewhere else (app, notification) while Olli is asking: celebrate.
+                // Water logged somewhere else (app, notification) while the buddy is asking: celebrate.
                 val before = lastTotalMl
                 lastTotalMl = status.totalMl
                 if (before != null && status.totalMl > before && state.value is PeekState.Alert) {
@@ -266,6 +278,7 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
         show(PeekState.Celebrate(ml, log), if (log != null) CELEBRATE_UNDO_MS else CELEBRATE_MS)
     }
 
+    /** Only from the menu's Log button: a deliberate tap, never a stray touch. */
     private fun quickLog() {
         val ml = glassMl.value
         reminderDue = false
@@ -377,7 +390,7 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
                 val a by appearance.collectAsState()
                 val snooze by snoozeMinutes.collectAsState()
                 val art by artRepository.art.collectAsState()
-                val buddy by collection.buddy.collectAsState(initial = Buddy.OLLI)
+                val buddy by collection.buddy.collectAsState(initial = Buddy.KOI)
                 val theme = when (a) {
                     Appearance.SYSTEM -> ThemeMode.SYSTEM
                     Appearance.LIGHT -> ThemeMode.LIGHT
@@ -424,8 +437,8 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
         probeView = probe
     }
 
-    // Olli is already on screen inside the app, so the edge copy steps aside there.
-    private val hidden get() = screenOff || inCall || otherAppFullscreen || appInForeground || hiddenForNow
+    // The buddy is already on screen inside the app, so the edge copy steps aside there.
+    private val hidden get() = locked || inCall || otherAppFullscreen || appInForeground || hiddenForNow
 
     private val appVisibility = LifecycleEventObserver { _, event ->
         when (event) {
@@ -465,8 +478,11 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
         params.flags = if (s is PeekState.Menu) BASE_FLAGS or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH else BASE_FLAGS
         when {
             hidden -> if (petAdded) {
+                // Removing the window ends its drawing; the next one starts fresh, so forget the
+                // last reaction rather than replay it.
                 windowManager.removeView(view)
                 petAdded = false
+                reaction.value = null
             }
             petAdded -> windowManager.updateViewLayout(view, params)
             else -> {
@@ -504,7 +520,6 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
     private val gestures = object {
         // Lazy: the service has no context yet while its fields are being set up.
         private val slop by lazy { ViewConfiguration.get(this@PeekOverlayService).scaledTouchSlop }
-        private var tracker: VelocityTracker? = null
         private var downX = 0f
         private var downY = 0f
         private var startX = 0
@@ -514,13 +529,9 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
         private val canDrag get() = state.value.let { it == PeekState.Peek || it is PeekState.Alert || it is PeekState.Say }
 
         fun onTouch(e: MotionEvent): Boolean {
-            // The window moves while dragging, so track screen coordinates.
-            val screenEvent = MotionEvent.obtain(e).apply { setLocation(e.rawX, e.rawY) }
-            tracker?.addMovement(screenEvent)
+            // The window moves while dragging, so use screen coordinates.
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    tracker?.recycle()
-                    tracker = VelocityTracker.obtain().apply { addMovement(screenEvent) }
                     downX = e.rawX; downY = e.rawY; startX = params.x; startY = params.y; dragging = false
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -534,20 +545,9 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
                     }
                 }
                 MotionEvent.ACTION_UP -> {
-                    val dx = e.rawX - downX
-                    val dy = e.rawY - downY
-                    val vy = tracker?.run { computeCurrentVelocity(1000); yVelocity } ?: 0f
-                    when {
-                        dragging && isSwipeUp(dx, dy, vy) -> {
-                            // Put Olli back where the swipe started, then log.
-                            params.x = startX
-                            params.y = startY
-                            if (petAdded) windowManager.updateViewLayout(rootView, params)
-                            quickLog()
-                        }
-                        dragging -> drop()
-                        else -> actions.tap()
-                    }
+                    // A drag only ever moves the pet (it used to log water on a swipe up, which
+                    // happened by accident too easily).
+                    if (dragging) drop() else actions.tap()
                     finish()
                 }
                 MotionEvent.ACTION_CANCEL -> {
@@ -555,16 +555,10 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
                     finish()
                 }
             }
-            screenEvent.recycle()
             return true
         }
 
-        private fun isSwipeUp(dx: Float, dy: Float, vy: Float) =
-            dy < -dp(SWIPE_MIN_DP) && vy < -dp(SWIPE_MIN_VELOCITY_DP) && abs(dy) > 1.5f * abs(dx)
-
         private fun finish() {
-            tracker?.recycle()
-            tracker = null
             dragging = false
         }
     }
@@ -591,10 +585,20 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     // --- System conditions ---------------------------------------------------------------
 
+    /**
+     * Off or locked: the window goes away, so nothing is drawn and the phone can sleep. Back
+     * when the phone is unlocked (USER_PRESENT), or when the screen comes on with no lock.
+     */
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            screenOff = intent.action == Intent.ACTION_SCREEN_OFF
+            val wasLocked = locked
+            locked = when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> true
+                Intent.ACTION_USER_PRESENT -> false
+                else -> getSystemService(KeyguardManager::class.java).isKeyguardLocked
+            }
             layoutWindow()
+            if (wasLocked && !locked && petAdded) react(PetReaction.Kind.HELLO)
         }
     }
 
@@ -609,12 +613,21 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     // --- Foreground notification ---------------------------------------------------------
 
+    /** The buddy in the pond, for the notification; the last one known until the collection loads. */
+    private var buddyName = ""
+
     private fun startInForeground() {
+        buddyName = prefs.getString(KEY_BUDDY_NAME, null) ?: Buddy.KOI.name
         val channel = NotificationChannel(CHANNEL_ID, "Peeking pet", NotificationManager.IMPORTANCE_MIN).apply {
-            description = "Shown while Olli peeks from the edge of your screen"
+            description = "Shown while your buddy peeks from the edge of your screen"
             setShowBadge(false)
         }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), type)
+    }
+
+    private fun notification(): Notification {
         fun serviceIntent(action: String, request: Int) = PendingIntent.getService(
             this, request, Intent(this, PeekOverlayService::class.java).setAction(action),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -622,18 +635,16 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
         val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
             PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
         }
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_peek)
-            .setContentTitle("Olli is peeking")
-            .setContentText("Tap Olli for quick actions. Swipe up to log a glass.")
+            .setContentTitle("$buddyName is peeking")
+            .setContentText("Tap $buddyName for quick actions, or drag to move.")
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(open)
             .addAction(0, "Hide for 1 hour", serviceIntent(ACTION_HIDE, 1))
             .addAction(0, "Turn off", serviceIntent(ACTION_TURN_OFF, 0))
             .build()
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
     }
 
     override fun onDestroy() {
@@ -679,9 +690,8 @@ class PeekOverlayService : LifecycleService(), SavedStateRegistryOwner {
         private const val CELEBRATE_MS = 2_500L
         private const val CELEBRATE_UNDO_MS = 4_500L
         private const val HIDE_MS = 60 * 60_000L
-        private const val SWIPE_MIN_DP = 40f
-        private const val SWIPE_MIN_VELOCITY_DP = 450f
         private const val KEY_HIDDEN_UNTIL = "hidden_until"
+        private const val KEY_BUDDY_NAME = "buddy_name"
         private const val KEY_LEGACY_Y_FRACTION = "y_fraction"
     }
 }

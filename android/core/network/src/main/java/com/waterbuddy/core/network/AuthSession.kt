@@ -42,7 +42,7 @@ class AuthSession @Inject constructor() {
         throw IOException("Firebase sign-in failed: ${e.message}", e)
     }
 
-    /** Shown as the Support ID, so support can find this account (admin panel search). Null before the first sign-in. */
+    /** The Firebase user id. Null before the first sign-in. */
     val uid: String? get() = auth.currentUser?.uid
 
     /** The next network call signs in anonymously again, as a new user. */

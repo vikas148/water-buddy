@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.waterbuddy.feature.pet.LocalBuddy
 import com.waterbuddy.feature.remind.BatteryOptimizationGuide
 
 private enum class Issue { NOTIFICATIONS_OFF, EXACT_ALARMS_OFF, BATTERY_RESTRICTED }
@@ -41,8 +42,9 @@ fun ReminderHealthBanner(includeNotifications: Boolean = true) {
     }
     val issue = remember(refresh) { detect(context, includeNotifications) } ?: return
 
+    val name = LocalBuddy.current.name
     val (text, action) = when (issue) {
-        Issue.NOTIFICATIONS_OFF -> "Notifications are off, so Olli can't remind you." to "Turn on"
+        Issue.NOTIFICATIONS_OFF -> "Notifications are off, so $name can't remind you." to "Turn on"
         Issue.EXACT_ALARMS_OFF -> "Allow \"Alarms & reminders\" so reminders arrive on time." to "Allow"
         Issue.BATTERY_RESTRICTED -> (BatteryOptimizationGuide.brandTip() ?: "Battery saver may delay reminders.") to "Open settings"
     }

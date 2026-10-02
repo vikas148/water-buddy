@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
@@ -71,9 +72,34 @@ class CollectionRepository @Inject constructor(
 
     suspend fun adopt(slug: String): Result<CollectionDto> = apiCall { store(api.adopt(slug)) }
 
-    suspend fun activate(slug: String): Result<CollectionDto> = apiCall { store(api.activate(slug)) }
+    /** Moves an owned buddy into the pond: shown straight away, put back if the server says no. */
+    suspend fun activate(slug: String): Result<CollectionDto> {
+        val before = _collection.value
+        val pet = before?.pets?.firstOrNull { it.slug == slug && it.owned }
+        val previous = settings.activeBuddy.first()
+        if (before != null && pet != null) {
+            _collection.value = before.copy(active = slug)
+            settings.setActiveBuddy(ActiveBuddy(pet.slug, pet.name, pet.youngName, pet.evolvesAtStreak))
+        }
+        val result = apiCall { store(api.activate(slug)) }
+        if (result.isFailure) {
+            _collection.value?.let { now -> if (now.active == slug) _collection.value = now.copy(active = previous.slug) }
+            settings.setActiveBuddy(previous)
+        }
+        return result
+    }
 
-    suspend fun place(slug: String, on: Boolean): Result<CollectionDto> = apiCall { store(api.place(slug, PlaceDto(on))) }
+    /** Switches a decoration on or off: shown straight away, switched back if the server says no. */
+    suspend fun place(slug: String, on: Boolean): Result<CollectionDto> {
+        _collection.value?.let { _collection.value = it.placing(slug, on) }
+        return apiCall { store(api.place(slug, PlaceDto(on))) }
+            .onFailure { _collection.value?.let { _collection.value = it.placing(slug, !on) } }
+    }
+
+    private fun CollectionDto.placing(slug: String, on: Boolean) = copy(
+        decor = if (on) (decor + slug).distinct() else decor - slug,
+        pets = pets.map { if (it.slug == slug) it.copy(placed = on) else it },
+    )
 
     /** After account deletion. */
     fun clear() {

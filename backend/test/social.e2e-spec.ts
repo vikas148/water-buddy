@@ -122,7 +122,7 @@ describe('v1.1 social: Droplets, friends, nudges, buddies (e2e)', () => {
       await http().post('/v1/friends').set(as('bo')).send({ code }).expect(400); // own code
       await http().post('/v1/friends').set(as('ana')).send({ code: 'ZZZZZZ' }).expect(404);
       const added = await http().post('/v1/friends').set(as('ana')).send({ code: ` ${code.toLowerCase()} ` }).expect(201);
-      expect(added.body).toMatchObject({ id: bo, name: 'Bo', pet: 'olli', todayMl: 0 });
+      expect(added.body).toMatchObject({ id: bo, name: 'Bo', pet: 'koi', todayMl: 0 });
 
       await drink('bo', 1000);
       const list = (await http().get('/v1/friends').set(as('ana')).expect(200)).body;
@@ -165,7 +165,7 @@ describe('v1.1 social: Droplets, friends, nudges, buddies (e2e)', () => {
       }
       await drink('ana', 500);
       let pond = (await http().get(`/v1/friends/${bo}/pond`).set(as('ana')).expect(200)).body;
-      expect(pond).toMatchObject({ level: 100, me: { name: 'Ana', percent: 100 }, friend: { name: 'Bo', pet: 'olli' }, streak: { current: 2, best: 2 } });
+      expect(pond).toMatchObject({ level: 100, me: { name: 'Ana', percent: 100 }, friend: { name: 'Bo', pet: 'koi' }, streak: { current: 2, best: 2 } });
       // A new friend who hasn't had anything today keeps the pond low.
       const cy = await user('cy', 'Cy');
       await befriend('ana', 'cy');
@@ -186,7 +186,7 @@ describe('v1.1 social: Droplets, friends, nudges, buddies (e2e)', () => {
       expect(res.body).toEqual({ sent: true, delivered: true });
       expect(push.sent).toHaveLength(1);
       expect(push.sent[0].tokens).toEqual(['bo-phone-token-123456789']);
-      expect(push.sent[0].message).toMatchObject({ title: 'Ana nudged you', data: { type: 'nudge', fromName: 'Ana', fromPet: 'olli' } });
+      expect(push.sent[0].message).toMatchObject({ title: 'Ana nudged you', data: { type: 'nudge', fromName: 'Ana', fromPet: 'koi' } });
 
       const again = await http().post(`/v1/friends/${bo}/nudge`).set(as('ana')).expect(429);
       expect(again.body.retryAfterSeconds).toBeGreaterThan(3500);
@@ -259,7 +259,7 @@ describe('v1.1 social: Droplets, friends, nudges, buddies (e2e)', () => {
       expect(after.pets.find((p: { slug: string }) => p.slug === 'froggy')).toMatchObject({ owned: true, youngName: 'Tadpole', evolvesAtStreak: 7 });
       expect(after.pets.find((p: { slug: string }) => p.slug === 'olli').owned).toBe(true);
 
-      await http().post('/v1/pets/koi/activate').set(as('ana')).expect(403);
+      await http().post('/v1/pets/axolotl/activate').set(as('ana')).expect(403);
       expect((await http().post('/v1/pets/froggy/activate').set(as('ana')).expect(200)).body.active).toBe('froggy');
 
       // Friends see the new buddy.

@@ -90,7 +90,7 @@ export default function PetsPage() {
                   )}
                 </td>
                 <td className="px-4 py-2">{p.evolvesAtStreak ? `${p.evolvesAtStreak}-day streak` : '—'}</td>
-                <td className="px-4 py-2 text-right tabular-nums">{p.slug === 'olli' ? 'everyone' : p.owners.toLocaleString()}</td>
+                <td className="px-4 py-2 text-right tabular-nums">{['koi', 'olli'].includes(p.slug) ? 'everyone' : p.owners.toLocaleString()}</td>
                 <td className="px-4 py-2 text-right tabular-nums">{p.activeUsers.toLocaleString()}</td>
                 <td className="px-4 py-2">{p.active ? <Badge tone="green">In the shop</Badge> : <Badge>Hidden</Badge>}</td>
                 <td className="px-4 py-2 text-right">

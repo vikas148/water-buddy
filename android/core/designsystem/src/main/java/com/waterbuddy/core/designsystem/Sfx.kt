@@ -56,9 +56,22 @@ object Sfx {
         else -> emptyList()
     }
 
+    // Main thread only: moves run their sound cues while drawing.
+    private var hushed = 0
+
+    /** Runs [block] with no sounds (a buddy fidgeting on its own shouldn't make noise). */
+    fun <T> quietly(block: () -> T): T {
+        hushed++
+        try {
+            return block()
+        } finally {
+            hushed--
+        }
+    }
+
     /** Plays [name] at [pitch] (1 = normal). Silently does nothing if sound can't be played. */
     fun play(name: String, pitch: Float = 1f) {
-        if (!enabled) return
+        if (!enabled || hushed > 0) return
         worker.execute {
             runCatching {
                 val pcm = cache.getOrPut("$name@${(pitch * 100).roundToInt()}") { synth(tones(name, pitch)) }

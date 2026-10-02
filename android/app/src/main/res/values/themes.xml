@@ -5,7 +5,7 @@
         <item name="android:windowBackground">@color/wb_cream</item>
     </style>
 
-    <!-- Start-up: Olli pops out of the pond (drawable/splash_animated.xml), then the app. -->
+    <!-- Start-up: Koi pops out of the pond (drawable/splash_animated.xml), then the app. -->
     <style name="Theme.WaterBuddy.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/wb_blue</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_animated</item>

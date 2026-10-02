@@ -169,7 +169,7 @@ export class FriendsService {
       const u = people.rows.find((r) => r.id === id);
       const t = today.get(id) ?? { ml: 0, goalMl: 2000 };
       const percent = t.goalMl > 0 ? Math.min(100, Math.round((t.ml / t.goalMl) * 100)) : 0;
-      return { name: u?.name ?? 'A friend', pet: u?.active_pet ?? 'olli', ml: t.ml, goalMl: t.goalMl, percent };
+      return { name: u?.name ?? 'A friend', pet: u?.active_pet ?? 'koi', ml: t.ml, goalMl: t.goalMl, percent };
     };
     const me = side(userId);
     const friend = side(friendId);

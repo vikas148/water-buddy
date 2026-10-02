@@ -38,8 +38,8 @@ class MainViewModel @Inject constructor(
     private val api: WaterBuddyApi,
 ) : ViewModel() {
 
-    /** The buddy living in the pond (Olli until another is chosen in the collection). */
-    val buddy: StateFlow<Buddy> = collection.buddy.stateIn(viewModelScope, SharingStarted.Eagerly, Buddy.OLLI)
+    /** The buddy living in the pond (Koi until another is chosen in the collection). */
+    val buddy: StateFlow<Buddy> = collection.buddy.stateIn(viewModelScope, SharingStarted.Eagerly, Buddy.KOI)
 
     /** Pond decorations switched on in the collection. */
     val decor: StateFlow<Set<String>> = collection.decor.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())

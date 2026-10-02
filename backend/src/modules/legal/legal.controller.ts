@@ -40,7 +40,7 @@ export class LegalController {
       'Privacy policy',
       `<h1>Privacy policy</h1>
 <p class="muted">Last updated 2 October 2026</p>
-<p>Water Buddy helps you drink enough water with the help of Olli, a pet otter. We collect as little as we can,
+<p>Water Buddy helps you drink enough water with the help of Koi and the other pond buddies. We collect as little as we can,
 and we never sell your data or use it for advertising.</p>
 
 <h2>What we collect</h2>

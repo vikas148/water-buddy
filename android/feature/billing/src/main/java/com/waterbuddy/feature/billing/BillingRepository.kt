@@ -267,7 +267,7 @@ class BillingRepository @Inject constructor(
                     PackState.Failed("Paid, but we couldn't reach Water Buddy to add your Droplets. They'll be added next time you open the app.")
                 } catch (e: Exception) {
                     Log.w(TAG, "Pack verify failed", e)
-                    PackState.Failed("Paid, but adding your Droplets failed. They'll be added next time you open the Shop. If not, contact support with your Support ID.")
+                    PackState.Failed("Paid, but adding your Droplets failed. They'll be added next time you open the Shop. If not, contact support from the email on your account.")
                 }
             }
             else -> Unit
@@ -301,7 +301,7 @@ class BillingRepository @Inject constructor(
                     PurchaseState.Failed("Paid, but we couldn't reach Water Buddy to switch Premium on. It will switch on next time you open the app.")
                 } catch (e: Exception) {
                     Log.w(TAG, "Verify failed", e)
-                    PurchaseState.Failed("Paid, but switching Premium on failed. Try Restore purchase in a bit, or contact support with your Support ID.")
+                    PurchaseState.Failed("Paid, but switching Premium on failed. Try Restore purchase in a bit, or contact support from the email on your account.")
                 }
             }
             else -> Unit

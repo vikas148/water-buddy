@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 data class StarterBuddy(val slug: String, val name: String, val blurb: String)
 
 val STARTER_BUDDIES = listOf(
+    StarterBuddy("koi", "Koi", "A lucky little koi who loves splashing around your pond."),
     StarterBuddy("olli", "Olli", "A baby otter who loves splashing and hugs his fish plush."),
     StarterBuddy("froggy", "Tadpole", "Grows into Froggy after a 7-day streak."),
     StarterBuddy("bunny", "Bunny", "Floppy ears, hops at every glass."),
@@ -63,7 +64,7 @@ data class OnboardingDraft(
     val glassMl: Int = 250,
     /** Set when the person changes the recommended goal (their doctor's advice, say). */
     val goalOverride: Int? = null,
-    val starter: String = "olli",
+    val starter: String = "koi",
     /** The goal constants from the admin panel; not part of what's saved. */
     val formula: GoalFormula = GoalFormula.DEFAULT,
 ) {
@@ -191,10 +192,6 @@ class OnboardingViewModel @Inject constructor(
                 is GoogleSignInOutcome.Failed -> _signIn.value = SignInState.Error(r.message)
             }
         }
-    }
-
-    fun clearSignInError() {
-        _signIn.value = SignInState.Idle
     }
 
     fun save() {

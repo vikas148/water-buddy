@@ -18,7 +18,7 @@ import com.waterbuddy.core.model.Mood
  * A buddy as a plain bitmap, for places Compose can't draw into (notification avatars):
  * head and shoulders on a light blue circle. Replaced by the artist's avatar PNGs once they exist.
  */
-fun petBitmap(mood: Mood, sizePx: Int, buddy: Buddy = Buddy.OLLI): Bitmap {
+fun petBitmap(mood: Mood, sizePx: Int, buddy: Buddy = Buddy.KOI): Bitmap {
     val image = ImageBitmap(sizePx, sizePx)
     val species = speciesFor(buddy)
     val pose = Motion().update(0L, mood.toEmotion(), species, still = true)

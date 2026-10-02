@@ -19,11 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.DarkMode
@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +74,7 @@ import com.waterbuddy.core.data.config.ConfigRepository
 import com.waterbuddy.core.data.config.Flag
 import com.waterbuddy.core.data.config.RemoteConfig
 import com.waterbuddy.core.data.domain.DeleteAccount
+import com.waterbuddy.core.data.domain.SignOut
 import com.waterbuddy.core.data.domain.History
 import com.waterbuddy.core.network.AuthSession
 import com.waterbuddy.core.data.domain.ObserveHistory
@@ -112,12 +114,10 @@ class MoreViewModel @Inject constructor(
     observeHistory: ObserveHistory,
     configRepository: ConfigRepository,
     private val deleteAccount: DeleteAccount,
+    private val signOut: SignOut,
     private val session: AuthSession,
     private val google: GoogleSignIn,
 ) : ViewModel() {
-    /** Firebase UID; support can search for it in the admin panel. */
-    val supportId: String? = session.uid
-
     /** The Google account, or null for a guest. */
     private val _account = MutableStateFlow(if (session.hasGoogleAccount) session.email else null)
     val account: StateFlow<String?> = _account
@@ -181,6 +181,41 @@ class MoreViewModel @Inject constructor(
         _deletion.value = Deletion.Idle
     }
 
+    sealed interface Leaving {
+        data object Idle : Leaving
+        data object Working : Leaving
+        /** Some drinks couldn't be saved to the server (no connection); signing out now loses them. */
+        data class Unsaved(val count: Int) : Leaving
+        data object Done : Leaving
+        data class Failed(val message: String) : Leaving
+    }
+
+    private val _leaving = MutableStateFlow<Leaving>(Leaving.Idle)
+    val leaving: StateFlow<Leaving> = _leaving
+
+    /** Signs out of Google on this phone; the pond stays on the account. [force]: even with unsaved drinks. */
+    fun signOut(force: Boolean = false) {
+        if (_leaving.value == Leaving.Working) return
+        _leaving.value = Leaving.Working
+        viewModelScope.launch {
+            _leaving.value = try {
+                signOut.invoke(force)
+                google.forgetAccount()
+                Leaving.Done
+            } catch (e: SignOut.UnsavedDrinks) {
+                Leaving.Unsaved(e.count)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Leaving.Failed("Something went wrong. Please try again in a bit.")
+            }
+        }
+    }
+
+    fun dismissSignOut() {
+        _leaving.value = Leaving.Idle
+    }
+
     val settings: StateFlow<UserSettings?> = settingsRepository.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val history: StateFlow<History?> = observeHistory().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val appearance: StateFlow<Appearance> = settingsRepository.appearance.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Appearance.SYSTEM)
@@ -230,13 +265,14 @@ fun MoreScreen(
     val appearance by viewModel.appearance.collectAsStateWithLifecycle()
     val config by viewModel.config.collectAsStateWithLifecycle()
     val deletion by viewModel.deletion.collectAsStateWithLifecycle()
+    val leaving by viewModel.leaving.collectAsStateWithLifecycle()
     val pondTheme by viewModel.pondTheme.collectAsStateWithLifecycle()
     val sounds by viewModel.soundEffects.collectAsStateWithLifecycle()
     val light by viewModel.pondLight.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    // Start over at onboarding in a fresh task once everything is gone.
-    LaunchedEffect(deletion) {
-        if (deletion == MoreViewModel.Deletion.Done) {
+    // Start over at sign-up in a fresh task once everything is gone from the phone.
+    LaunchedEffect(deletion, leaving) {
+        if (deletion == MoreViewModel.Deletion.Done || leaving == MoreViewModel.Leaving.Done) {
             context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
                 context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             }
@@ -321,16 +357,13 @@ fun MoreScreen(
 
         DeleteAccountSection(deletion, onDelete = viewModel::deleteAccount, onDismissError = viewModel::dismissDeletionError)
 
-        // Selectable, so people can copy the Support ID into an email.
-        SelectionContainer {
-            Text(
-                "Water Buddy ${BuildConfig.VERSION_NAME}" + (viewModel.supportId?.let { "\nSupport ID: $it" } ?: ""),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        Text(
+            "Water Buddy ${BuildConfig.VERSION_NAME}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -351,6 +384,7 @@ private fun AccountCard(viewModel: MoreViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
             )
+            SignOutButton(viewModel)
         } else {
             Text("You're using Water Buddy as a guest", style = MaterialTheme.typography.titleSmall)
             Text(
@@ -366,6 +400,51 @@ private fun AccountCard(viewModel: MoreViewModel) {
             is MoreViewModel.Linking.Failed -> Text(l.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
             else -> Unit
         }
+    }
+}
+
+/** "Sign out", after asking; warns first if some drinks aren't on the server yet. */
+@Composable
+private fun SignOutButton(viewModel: MoreViewModel) {
+    val leaving by viewModel.leaving.collectAsStateWithLifecycle()
+    var confirming by remember { mutableStateOf(false) }
+    val working = leaving == MoreViewModel.Leaving.Working
+    OutlinedButton(onClick = { confirming = true }, enabled = !working, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(if (working) "  Signing out…" else "  Sign out")
+    }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text("Sign out?") },
+            text = { Text("Your pond stays saved to your Google account. Sign in again any time to get it back.") },
+            confirmButton = { TextButton(onClick = { confirming = false; viewModel.signOut() }) { Text("Sign out") } },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } },
+        )
+    }
+    when (val l = leaving) {
+        is MoreViewModel.Leaving.Unsaved -> AlertDialog(
+            onDismissRequest = viewModel::dismissSignOut,
+            title = { Text("Some drinks aren't saved yet") },
+            text = {
+                Text(
+                    (if (l.count == 1) "1 drink isn't" else "${l.count} drinks aren't") +
+                        " saved to your account yet, because there's no connection. If you sign out now, they're lost. " +
+                        "Connect to the internet and try again to keep them.",
+                )
+            },
+            confirmButton = { TextButton(onClick = viewModel::dismissSignOut) { Text("Wait") } },
+            dismissButton = {
+                TextButton(onClick = { viewModel.signOut(force = true) }) { Text("Sign out anyway", color = MaterialTheme.colorScheme.error) }
+            },
+        )
+        is MoreViewModel.Leaving.Failed -> AlertDialog(
+            onDismissRequest = viewModel::dismissSignOut,
+            title = { Text("Couldn't sign out") },
+            text = { Text(l.message) },
+            confirmButton = { TextButton(onClick = viewModel::dismissSignOut) { Text("OK") } },
+        )
+        else -> Unit
     }
 }
 

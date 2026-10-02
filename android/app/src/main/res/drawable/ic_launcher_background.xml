@@ -1,4 +1,4 @@
-<!-- Launcher icon background: a sky-to-pond blue with a few bubbles. Generated with Olli's colours. -->
+<!-- Launcher icon background: a sky-to-pond blue with a few bubbles. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
     <path android:pathData="M0,0 H108 V108 H0 Z">

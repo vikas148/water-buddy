@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 import { AuditService } from '../../common/audit/audit.service';
 import { AdminUser } from '../../common/guards/admin-auth.guard';
 import { PG_POOL } from '../../infra/database/database.module';
+import { BASE_PETS } from '../pets/pets.service';
 
 export interface PetInput {
   slug?: string;
@@ -78,8 +79,8 @@ export class AdminSocialService {
     const before = (await this.listPets()).find((x) => x.slug === slug);
     if (!before) throw new NotFoundException('No such buddy');
     this.validate(p);
-    if (slug === 'olli' && (p.active === false || (p.price ?? 0) > 0 || p.premiumOnly)) {
-      throw new BadRequestException('Olli is everyone\'s free first buddy');
+    if (BASE_PETS.includes(slug) && (p.active === false || (p.price ?? 0) > 0 || p.premiumOnly)) {
+      throw new BadRequestException(`${before.name} is free for everyone, so it can't be priced, Premium-only or hidden`);
     }
     const next = {
       name: p.name?.trim() ?? before.name,

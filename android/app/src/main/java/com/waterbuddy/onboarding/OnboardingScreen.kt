@@ -134,7 +134,6 @@ fun OnboardingScreen(onDone: () -> Unit, viewModel: OnboardingViewModel = hiltVi
         SIGN_UP -> SignUpPage(
             state = signIn,
             onGoogle = { activity?.let { viewModel.continueWithGoogle(it, onNewAccount = { step = ABOUT }, onRestored = onDone) } },
-            onGuest = { viewModel.clearSignInError(); step = ABOUT },
             onBack = { step = INTRO_2 },
         )
         ABOUT -> SurveyPage(1, "Tell us about you", "A few questions to work out how much water you need.", back, next) { AboutForm(draft, viewModel::edit) }
@@ -180,9 +179,9 @@ private fun SurveyPage(
     content = content,
 )
 
-/** "Continue with Google", or carry on as a guest. */
+/** "Continue with Google": an account is needed, so the pond is never lost with the phone. */
 @Composable
-private fun SignUpPage(state: SignInState, onGoogle: () -> Unit, onGuest: () -> Unit, onBack: () -> Unit) {
+private fun SignUpPage(state: SignInState, onGoogle: () -> Unit, onBack: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         PondScene(Modifier.fillMaxSize(), level = 0.8f, time = SceneTime.DAY)
         Column(
@@ -216,10 +215,7 @@ private fun SignUpPage(state: SignInState, onGoogle: () -> Unit, onGuest: () -> 
                 Spacer(Modifier.height(10.dp))
             }
             GoogleButton(working = state == SignInState.Working, onClick = onGoogle)
-            Spacer(Modifier.height(4.dp))
-            TextButton(onClick = onGuest, enabled = state != SignInState.Working) {
-                Text("Use without an account", color = WaterColors.Navy)
-            }
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -275,19 +271,21 @@ private fun BuddyPicker(selected: String, onPick: (String) -> Unit) {
         PetView(Mood.HAPPY, size = 180.dp, buddy = picked.asBuddy(), interactive = true)
         Text(picked.name, style = MaterialTheme.typography.headlineSmall)
         Text(picked.blurb, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            STARTER_BUDDIES.forEach { b ->
-                val on = b.slug == selected
-                Column(
-                    Modifier
-                        .clip(MaterialTheme.shapes.large)
-                        .background(if (on) WaterColors.Blue.copy(alpha = 0.15f) else Color.Transparent)
-                        .clickable(role = Role.RadioButton, onClickLabel = "Pick ${b.name}") { onPick(b.slug) }
-                        .padding(6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    PetView(Mood.HAPPY, size = 52.dp, animated = false, buddy = b.asBuddy())
-                    Text(b.name, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        STARTER_BUDDIES.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                row.forEach { b ->
+                    val on = b.slug == selected
+                    Column(
+                        Modifier
+                            .clip(MaterialTheme.shapes.large)
+                            .background(if (on) WaterColors.Blue.copy(alpha = 0.15f) else Color.Transparent)
+                            .clickable(role = Role.RadioButton, onClickLabel = "Pick ${b.name}") { onPick(b.slug) }
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        PetView(Mood.HAPPY, size = 52.dp, animated = false, buddy = b.asBuddy())
+                        Text(b.name, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
                 }
             }
         }

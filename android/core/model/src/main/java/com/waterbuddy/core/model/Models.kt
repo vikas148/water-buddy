@@ -64,6 +64,8 @@ enum class TimeOfDay { WAKE_UP, MORNING, AFTER_LUNCH, AFTERNOON, EVENING, NIGHT 
  */
 data class Buddy(val slug: String, val name: String, val grownUp: Boolean = true) {
     companion object {
+        /** The mascot, and everyone's first buddy. */
+        val KOI = Buddy("koi", "Koi")
         val OLLI = Buddy("olli", "Olli")
     }
 }

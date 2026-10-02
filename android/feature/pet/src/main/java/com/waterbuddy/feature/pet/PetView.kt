@@ -32,6 +32,8 @@ import com.waterbuddy.core.designsystem.Sfx
 import com.waterbuddy.core.model.Buddy
 import com.waterbuddy.core.model.Mood
 import kotlin.math.hypot
+import kotlin.random.Random
+import kotlinx.coroutines.delay
 import kotlin.math.min
 
 /**
@@ -39,16 +41,16 @@ import kotlin.math.min
  * Rive triggers in docs/design/artist-brief.md.
  */
 data class PetReaction(val kind: Kind, val id: Long = System.nanoTime()) {
-    enum class Kind(val trigger: String) { TAP("tap"), PET("pet"), DRINK("drink"), PLAY("play") }
+    enum class Kind(val trigger: String) { TAP("tap"), PET("pet"), DRINK("drink"), PLAY("play"), HELLO("hello") }
 }
 
 /** The buddy living in the pond; screens and the overlay provide it from the collection. */
-val LocalBuddy = staticCompositionLocalOf { Buddy.OLLI }
+val LocalBuddy = staticCompositionLocalOf { Buddy.KOI }
 
 private fun nowMs() = System.nanoTime() / 1_000_000
 
 /**
- * The buddy (Olli unless another one was chosen in the collection). Plays the artist's Rive
+ * The buddy (Koi unless another one was chosen in the collection). Plays the artist's Rive
  * file when one has been published (see [LocalBuddyRive]), otherwise the buddy drawn in code,
  * which breathes, blinks, glances around and acts out [mood].
  *
@@ -57,7 +59,9 @@ private fun nowMs() = System.nanoTime() / 1_000_000
  * which move that started. [state] lets a screen override the emotion or play moves.
  *
  * [animated] = false draws a still pose (for surfaces that stay on screen for hours, like the
- * edge overlay); reactions and moves still play there, and stop when they're done.
+ * edge overlay); reactions and moves still play there, and stop when they're done. With
+ * [fidget] the still buddy does a small, quiet move now and then (looks around, waves, bounces)
+ * so it never looks frozen; frames are only drawn during the move.
  */
 @Composable
 fun PetView(
@@ -70,18 +74,35 @@ fun PetView(
     state: PetState? = null,
     interactive: Boolean = false,
     onPoke: ((Move) -> Unit)? = null,
+    fidget: Boolean = false,
 ) {
-    val rive = LocalBuddyRive.current(buddy.slug)
-    var riveFailed by remember(rive) { mutableStateOf(false) }
-    if (rive != null && isRiveReady && !riveFailed) {
-        RivePet(rive, mood, buddy, modifier, size, animated, reaction, onFailed = { riveFailed = true })
-        return
-    }
     val pet = state ?: remember { PetState() }
-    val species = remember(buddy.slug, buddy.grownUp) { speciesFor(buddy) }
     val motion = pet.motion
     val context = LocalContext.current
     val reduced = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    val rive = LocalBuddyRive.current(buddy.slug)
+    var riveFailed by remember(rive) { mutableStateOf(false) }
+    val useRive = rive != null && isRiveReady && !riveFailed
+    var riveFidget by remember { mutableStateOf<PetReaction?>(null) }
+    val fidgeting = fidget && !animated && !reduced
+    val currentMood by rememberUpdatedState(mood)
+    val rivePlaying by rememberUpdatedState(useRive)
+    LaunchedEffect(fidgeting) {
+        if (!fidgeting) return@LaunchedEffect
+        while (true) {
+            delay(FIDGET_EVERY_MS + Random.nextLong(FIDGET_SPREAD_MS))
+            val move = fidgetMove(currentMood)
+            if (rivePlaying) riveFidget = PetReaction(if (move == Move.DANCE) PetReaction.Kind.PLAY else PetReaction.Kind.TAP)
+            else if (!motion.busy(nowMs())) pet.play(move, quiet = true)
+        }
+    }
+    if (rive != null && useRive) {
+        // The newest of the screen's reaction and the buddy's own fidget.
+        val latest = listOfNotNull(reaction, riveFidget).maxByOrNull { it.id }
+        RivePet(rive, mood, buddy, modifier, size, animated, latest, onFailed = { riveFailed = true })
+        return
+    }
+    val species = remember(buddy.slug, buddy.grownUp) { speciesFor(buddy) }
     motion.pitch = species.pitch
     motion.amp = if (reduced) 0.35f else 1f
 
@@ -90,6 +111,8 @@ fun PetView(
             PetReaction.Kind.TAP -> pet.play(Move.BOING)
             PetReaction.Kind.DRINK -> pet.play(Move.DRINK)
             PetReaction.Kind.PLAY -> pet.play(Move.DANCE)
+            // Back on screen (the phone was unlocked): a quiet wave.
+            PetReaction.Kind.HELLO -> pet.play(Move.WAVE, quiet = true)
             PetReaction.Kind.PET -> { motion.petUntil = nowMs() + 1500; motion.spawn(FxKind.HEART, 3); Sfx.play("purr"); pet.touched() }
             null -> Unit
         }
@@ -188,6 +211,22 @@ fun PetView(
             drawBuddy(species, pose)
             drawParticles(motion.particles)
         }
+    }
+}
+
+private const val FIDGET_EVERY_MS = 7_000L
+private const val FIDGET_SPREAD_MS = 9_000L
+
+/** Something small and friendly; mostly yawns when sleepy, a dance now and then when happy. */
+private fun fidgetMove(mood: Mood): Move {
+    if (mood == Mood.SLEEPY || mood == Mood.TIRED) return if (Random.nextFloat() < 0.6f) Move.YAWN else Move.LOOK_AROUND
+    val r = Random.nextFloat()
+    return when {
+        r < 0.30f -> Move.LOOK_AROUND
+        r < 0.52f -> Move.WAVE
+        r < 0.74f -> Move.BOING
+        r < 0.90f -> Move.GIGGLE
+        else -> Move.DANCE
     }
 }
 

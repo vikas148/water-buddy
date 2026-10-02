@@ -58,12 +58,13 @@ import com.waterbuddy.core.designsystem.WaterColors
 import com.waterbuddy.core.model.DrinkLog
 import com.waterbuddy.core.model.Mood
 import com.waterbuddy.core.model.PeekEdge
+import com.waterbuddy.feature.pet.LocalBuddy
 import com.waterbuddy.feature.pet.PetReaction
 import com.waterbuddy.feature.pet.PetView
 
 /** What the peeking pet is doing. Everything except [Peek] shows the pet fully out. */
 internal sealed interface PeekState {
-    /** Tucked behind the screen edge, a still pose. */
+    /** Tucked behind the screen edge: a still pose with a small move now and then. */
     data object Peek : PeekState
 
     /** A reminder is due: holding a glass and saying [line]. */
@@ -113,8 +114,8 @@ private fun Modifier.place(r: PxRect) = layout { measurable, _ ->
 /**
  * Everything drawn in the overlay window. The window is exactly [layout]'s size so it never
  * blocks touches elsewhere; the pet is clipped by it while tucked away.
- * Drags, taps and swipes on the pet are handled by the service's touch listener; the menu
- * and Undo buttons take their own touches.
+ * Drags and taps on the pet are handled by the service's touch listener; the menu and Undo
+ * buttons take their own touches.
  */
 @Composable
 internal fun PeekContent(
@@ -128,12 +129,13 @@ internal fun PeekContent(
     reaction: PetReaction?,
     actions: PeekActions,
 ) {
+    val name = LocalBuddy.current.name
     val description = when (state) {
-        PeekState.Peek -> "Olli is peeking. Tap for quick actions."
-        is PeekState.Alert -> "Olli says: ${state.line} Tap for quick actions."
-        is PeekState.Menu -> "Olli's quick actions. Tap Olli to close."
+        PeekState.Peek -> "$name is peeking. Tap for quick actions."
+        is PeekState.Alert -> "$name says: ${state.line} Tap for quick actions."
+        is PeekState.Menu -> "$name's quick actions. Tap $name to close."
         is PeekState.Celebrate -> "Logged ${state.ml} ml."
-        is PeekState.Say -> "Olli says: ${state.line}"
+        is PeekState.Say -> "$name says: ${state.line}"
     }
     Box(Modifier.fillMaxSize().clipToBounds()) {
         Box(
@@ -147,8 +149,11 @@ internal fun PeekContent(
             PetView(
                 mood = if (state is PeekState.Celebrate) Mood.CELEBRATING else mood,
                 size = petSize,
-                animated = state != PeekState.Peek,
+                // Fully animated only for the short moments (menu, bubbles); otherwise still with
+                // the odd fidget, so a pet that's out for hours costs next to no battery.
+                animated = state is PeekState.Menu || state is PeekState.Celebrate || state is PeekState.Say,
                 reaction = reaction,
+                fidget = true,
             )
             if (state is PeekState.Alert) {
                 val towardMiddle = if (edge == PeekEdge.LEFT) Alignment.BottomEnd else Alignment.BottomStart

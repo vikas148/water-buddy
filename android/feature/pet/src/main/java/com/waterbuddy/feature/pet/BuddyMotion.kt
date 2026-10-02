@@ -348,6 +348,8 @@ internal class Motion {
     private var actionStart = 0L
     private var fired = 0
     private var pending: Move? = null
+    private var pendingQuiet = false
+    private var actionQuiet = false
     var launchPower = 0.5f
     var nextSpark = 0L
     var nextZ = 0L
@@ -374,9 +376,11 @@ internal class Motion {
     private var lastFrame = -1L
     private var started = false
 
-    fun play(move: Move) {
+    /** [quiet]: without its sounds. */
+    fun play(move: Move, quiet: Boolean = false) {
         if (action == Move.CELEBRATE && move != Move.CELEBRATE) return
         pending = move
+        pendingQuiet = quiet
     }
 
     fun busy(now: Long): Boolean = action != null || pending != null || particles.isNotEmpty() || now < petUntil || holding
@@ -407,7 +411,7 @@ internal class Motion {
         if (!started) { started = true; t0 = now; nextBlink = now + 600 + Random.nextLong(2400); nextLook = now + 500 + Random.nextLong(1500); nextTwitch = now + 2000 + Random.nextLong(3000); nextAuto = now + 6000 }
         val dt = if (lastFrame < 0) 0f else ((now - lastFrame) / 1000f).coerceIn(0f, 0.05f)
         lastFrame = now
-        pending?.let { action = it; actionStart = now; fired = 0; pending = null }
+        pending?.let { action = it; actionStart = now; fired = 0; pending = null; actionQuiet = pendingQuiet }
         val p = pose
         val t = if (still) 0f else (now - t0) / 1000f
         p.reset(sp, t)
@@ -426,7 +430,11 @@ internal class Motion {
             val def = MOVES.getValue(mv)
             val ms = (now - actionStart).toFloat()
             def.run(p, ms, this)
-            while (fired < def.events.size && ms >= def.events[fired].first) { def.events[fired].second(this); fired++ }
+            while (fired < def.events.size && ms >= def.events[fired].first) {
+                val event = def.events[fired].second
+                if (actionQuiet) Sfx.quietly { event(this) } else event(this)
+                fired++
+            }
             if (ms >= def.dur) action = null
         }
         // Stroked: eyes close happily and the body leans into the hand.
@@ -481,8 +489,9 @@ class PetState {
     internal var version by mutableIntStateOf(0)
     internal val motion = Motion()
 
-    fun play(move: Move) {
-        motion.play(move)
+    /** [quiet]: without its sounds. */
+    fun play(move: Move, quiet: Boolean = false) {
+        motion.play(move, quiet)
         version++
     }
 

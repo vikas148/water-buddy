@@ -10,6 +10,7 @@ import { AdminBillingService } from './admin-billing.service';
 import { AdminSocialService } from './admin-social.service';
 import { Audience, audienceConditions, cleanAudience, premiumSql } from '../campaigns/audience';
 import { CampaignsService } from '../campaigns/campaigns.service';
+import { BASE_PETS } from '../pets/pets.service';
 
 /** Filters of the user list (query parameters). */
 export interface UserSearch {
@@ -295,7 +296,7 @@ export class AdminUsersService {
       },
       debugUntil: u.debug_until && new Date(u.debug_until) > new Date() ? u.debug_until : null,
       activePet: u.active_pet,
-      pets: ['olli', ...(s.pets ?? [])],
+      pets: [...new Set([...BASE_PETS, ...(s.pets ?? [])])],
       droplets,
       streak,
       friends: s.friends,

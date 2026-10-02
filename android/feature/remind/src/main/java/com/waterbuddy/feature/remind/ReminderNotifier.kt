@@ -79,7 +79,7 @@ class ReminderNotifier @Inject constructor(
             else -> ArtSlots.AVATAR_HAPPY
         }
         return art.art.value.file(slot)?.let { runCatching { BitmapFactory.decodeFile(it.path) }.getOrNull() }
-            ?: petBitmap(mood, AVATAR_PX)
+            ?: petBitmap(mood, AVATAR_PX, buddy)
     }
 
     private fun actionIntent(action: String): PendingIntent = PendingIntent.getBroadcast(

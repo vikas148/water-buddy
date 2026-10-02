@@ -83,7 +83,7 @@ docker push "$REPO/api:$TAG"
 say "API on Cloud Run"
 ENV="FIREBASE_PROJECT_ID=$PROJECT,PLAY_PACKAGE_NAME=com.waterbuddy,STORAGE_DRIVER=s3,S3_BUCKET=$BUCKET,S3_ENDPOINT=https://storage.googleapis.com,S3_REGION=auto"
 g run deploy water-buddy-api --image "$REPO/api:$TAG" --region "$REGION" \
-  --allow-unauthenticated --min-instances 0 --max-instances 5 --memory 512Mi \
+  --allow-unauthenticated --min-instances 0 --max-instances 5 --memory 512Mi --cpu-boost \
   --service-account "$API_SA" \
   --set-secrets "DATABASE_URL=database-url:latest,S3_ACCESS_KEY_ID=s3-access-key-id:latest,S3_SECRET_ACCESS_KEY=s3-secret-access-key:latest,RTDN_TOKEN=rtdn-token:latest,CRON_TOKEN=cron-token:latest" \
   --update-env-vars "$ENV"

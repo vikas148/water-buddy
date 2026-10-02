@@ -1,6 +1,6 @@
-<!-- Start-up animation: Olli pops up out of the pond, a ripple spreads, the water moves and he blinks. -->
+<!-- Start-up animation: Koi pops up out of the pond, a ripple spreads, the water moves and he blinks. -->
 <animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:drawable="@drawable/splash_icon">
-    <target android:name="olli">
+    <target android:name="buddy">
         <aapt:attr name="android:animation">
             <objectAnimator android:propertyName="translateY" android:valueFrom="34" android:valueTo="0"
                 android:startOffset="80" android:duration="620"

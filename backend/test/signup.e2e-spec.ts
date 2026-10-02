@@ -98,9 +98,11 @@ describe('sign-up: Google accounts, the survey, the first buddy and restoring a 
   it('lets a new account pick one free first buddy', async () => {
     const collection = (await http().get('/v1/pets').set(as('token-bo')).expect(200)).body;
     expect(collection.starterPet).toBeNull();
-    expect(collection.pets.filter((p: { starter: boolean }) => p.starter).map((p: { slug: string }) => p.slug)).toEqual(['olli', 'froggy', 'bunny', 'kitten', 'duckling']);
+    expect(collection.pets.filter((p: { starter: boolean }) => p.starter).map((p: { slug: string }) => p.slug)).toEqual(['koi', 'olli', 'froggy', 'bunny', 'kitten', 'duckling']);
 
-    await http().post('/v1/pets/koi/starter').set(as('token-bo')).expect(400);
+    expect(collection).toMatchObject({ active: 'koi' });
+    expect(collection.pets.filter((p: { owned: boolean }) => p.owned).map((p: { slug: string }) => p.slug)).toEqual(['koi', 'olli']);
+    await http().post('/v1/pets/axolotl/starter').set(as('token-bo')).expect(400);
     await http().post('/v1/pets/nope/starter').set(as('token-bo')).expect(404);
     const picked = (await http().post('/v1/pets/bunny/starter').set(as('token-bo')).expect(200)).body;
     expect(picked).toMatchObject({ starterPet: 'bunny', active: 'bunny', droplets: 0 });

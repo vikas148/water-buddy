@@ -4,8 +4,10 @@ import { PG_POOL } from '../../infra/database/database.module';
 import { BillingService } from '../billing/billing.service';
 import { DROPLETS, ProgressService } from '../logs/progress.service';
 
-/** Everyone has Olli, for free; sign-up can also pick one other first buddy (pets.starter). */
-export const STARTER_PET = 'olli';
+/** Koi (the mascot) is where everyone starts. */
+export const STARTER_PET = 'koi';
+/** Buddies everyone has, for free: Koi and Olli. Sign-up can also pick one other first buddy (pets.starter). */
+export const BASE_PETS = ['koi', 'olli'];
 
 /**
  * The collection: buddies and pond decorations, what you own, spending Droplets (the server
@@ -27,7 +29,7 @@ export class PetsService {
       this.progress.balance(userId),
       this.progress.streaks(userId),
     ]);
-    const mine = new Set([STARTER_PET, ...owned.rows.map((r) => r.slug)]);
+    const mine = new Set([...BASE_PETS, ...owned.rows.map((r) => r.slug)]);
     const placed = new Set(owned.rows.filter((r) => r.is_active).map((r) => r.slug));
     return {
       droplets: balance,
@@ -69,7 +71,7 @@ export class PetsService {
       if (!pet) throw new NotFoundException('No such buddy');
       if (pet.premium_only && !(await this.billing.entitlement(userId)).premium) throw new ForbiddenException('This buddy comes with Premium');
       const has = await client.query('SELECT 1 FROM user_pets WHERE user_id = $1 AND pet_id = $2', [userId, pet.id]);
-      if (has.rows[0] || slug === STARTER_PET) throw new ConflictException(`${pet.name} is already yours`);
+      if (has.rows[0] || BASE_PETS.includes(slug)) throw new ConflictException(`${pet.name} is already yours`);
       const balance = await this.progress.balance(userId, client);
       if (balance < pet.price_droplets) {
         throw new BadRequestException(`You need ${pet.price_droplets - balance} more Droplets for ${pet.name}. Keep drinking!`);
@@ -102,7 +104,7 @@ export class PetsService {
       const { rows: users } = await client.query('SELECT starter_pet FROM users WHERE id = $1 FOR UPDATE', [userId]);
       const picked = users[0]?.starter_pet;
       if (picked && picked !== slug) throw new ConflictException('You already picked your first buddy');
-      if (slug !== STARTER_PET) {
+      if (!BASE_PETS.includes(slug)) {
         await client.query('INSERT INTO user_pets (user_id, pet_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [userId, pet.id]);
       }
       await client.query('UPDATE users SET starter_pet = $2, active_pet = $2 WHERE id = $1', [userId, slug]);
@@ -118,7 +120,7 @@ export class PetsService {
 
   /** Makes an owned buddy the one living in the pond (and peeking, and visiting friends). */
   async activate(userId: string, slug: string) {
-    if (slug !== STARTER_PET) {
+    if (!BASE_PETS.includes(slug)) {
       const { rows } = await this.db.query(
         "SELECT 1 FROM user_pets up JOIN pets p ON p.id = up.pet_id WHERE up.user_id = $1 AND p.slug = $2 AND p.kind = 'buddy'",
         [userId, slug],

@@ -42,6 +42,7 @@ import com.waterbuddy.core.model.Mood
 import com.waterbuddy.core.model.OverlayMode
 import com.waterbuddy.core.model.PeekEdge
 import com.waterbuddy.core.model.PeekSize
+import com.waterbuddy.feature.pet.LocalBuddy
 import com.waterbuddy.feature.pet.PetView
 import com.waterbuddy.onboarding.ReminderHealthBanner
 
@@ -70,23 +71,24 @@ fun PeekSettingsScreen(onBack: () -> Unit, viewModel: PeekSettingsViewModel = hi
         }
         ReminderHealthBanner()
 
+        val name = LocalBuddy.current.name
         PeekPreview(edge, size)
         Text(
-            "Olli can peek from the edge of your screen while you use other apps. " +
-                "Tap Olli for quick actions, swipe up to log a glass, and drag to move Olli to another edge.",
+            "$name can peek from the edge of your screen while you use other apps, and does a little move now and then. " +
+                "Tap $name for quick actions (like logging a glass), and drag to move $name to another edge.",
             style = MaterialTheme.typography.bodyMedium,
         )
         if (!available) {
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                 Text(
-                    "Peeking is paused for everyone for now while we make it better. Olli will be back at the screen edge soon.",
+                    "Peeking is paused for everyone for now while we make it better. $name will be back at the screen edge soon.",
                     modifier = Modifier.padding(16.dp),
                 )
             }
             return@Column
         }
         Choice(
-            "Show Olli",
+            "Show $name",
             listOf(OverlayMode.OFF to "Off", OverlayMode.REMINDER_ONLY to "At reminders", OverlayMode.ALWAYS_PEEK to "Always"),
             mode,
             viewModel::setOverlayMode,
@@ -113,8 +115,8 @@ fun PeekSettingsScreen(onBack: () -> Unit, viewModel: PeekSettingsViewModel = hi
             Choice("Edge", listOf(PeekEdge.LEFT to "Left", PeekEdge.RIGHT to "Right", PeekEdge.BOTTOM to "Bottom"), edge, viewModel::setPeekEdge)
         }
         Text(
-            "Olli hides while the screen is off, during calls and when another app is full screen. " +
-                "Need a break? Tap Olli and choose Hide, or use the notification.",
+            "$name sleeps while your phone is locked (so it uses no battery) and waves when you unlock it. " +
+                "It also hides during calls and when another app is full screen. Need a break? Tap $name and choose Hide, or use the notification.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -148,7 +150,7 @@ private fun PeekPreview(edge: PeekEdge, size: PeekSize) {
             PeekEdge.BOTTOM -> Alignment.BottomCenter
         }
         Box(Modifier.height(120.dp).fillMaxWidth().clipToBounds(), contentAlignment = align) {
-            // Same share of Olli shows as over other apps: most of the face, the rest behind the edge.
+            // Same share of the buddy shows as over other apps: most of the face, the rest behind the edge.
             val hidden = if (edge == PeekEdge.BOTTOM) pet * 0.45f else pet * 0.3f
             val shift = when (edge) {
                 PeekEdge.LEFT -> Modifier.offset(x = -hidden)

@@ -3,6 +3,7 @@ package com.waterbuddy.account
 import android.app.Activity
 import android.content.Context
 import android.util.Log
+import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -78,6 +79,12 @@ class GoogleSignIn @Inject constructor(
             Log.w(TAG, "Firebase sign-in", e)
             GoogleSignInOutcome.Failed("Couldn't sign in: ${e.message}. Check your internet connection and try again.")
         }
+    }
+
+    /** Forgets the picked Google account, so the next sign-in asks which account to use. */
+    suspend fun forgetAccount() {
+        runCatching { CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest()) }
+            .onFailure { Log.w(TAG, "Couldn't clear the Google account", it) }
     }
 
     /** For a returning account found after sign-in without a switch (e.g. reinstall with the same guest). */

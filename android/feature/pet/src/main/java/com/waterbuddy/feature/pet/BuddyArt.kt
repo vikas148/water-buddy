@@ -318,7 +318,7 @@ private val SPECIES: Map<String, Species> by lazy {
 internal fun speciesFor(buddy: Buddy): Species = when (buddy.slug) {
     "froggy" -> SPECIES.getValue(if (buddy.grownUp) "froggy" else "tadpole")
     "duckling" -> SPECIES.getValue(if (buddy.grownUp) "duck" else "duckling")
-    else -> SPECIES[buddy.slug] ?: SPECIES.getValue("olli")
+    else -> SPECIES[buddy.slug] ?: SPECIES.getValue("koi")
 }
 
 // ------------------------------------------------------------------------------------ drawing

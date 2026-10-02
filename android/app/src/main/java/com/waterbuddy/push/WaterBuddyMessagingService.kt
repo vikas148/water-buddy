@@ -30,7 +30,7 @@ class WaterBuddyMessagingService : FirebaseMessagingService() {
         when (data["type"]) {
             "nudge" -> runBlocking {
                 val name = data["fromName"] ?: "A friend"
-                val pet = data["fromPet"] ?: "olli"
+                val pet = data["fromPet"] ?: "koi"
                 // Their buddy comes to visit the pond for a while.
                 settings.setVisit(Visit(name, pet, System.currentTimeMillis()))
                 nudges.show(data["title"] ?: "$name nudged you", data["body"] ?: "Time for a glass of water! 💧", pet)

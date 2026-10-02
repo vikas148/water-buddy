@@ -215,20 +215,20 @@ describe('v1.2 Premium: Play purchases, notifications, promos, experiments (e2e)
 
   it('support can give and take back promo Premium; it unlocks premium buddies', async () => {
     const ana = await user('ana');
-    await db.query("UPDATE pets SET premium_only = true WHERE slug = 'koi'");
+    await db.query("UPDATE pets SET premium_only = true WHERE slug = 'axolotl'");
     try {
-      await http().post('/v1/pets/koi/adopt').set(as('ana')).expect(403);
+      await http().post('/v1/pets/axolotl/adopt').set(as('ana')).expect(403);
       await http().post(`/admin/users/${ana}/actions`).set(as('helper')).send({ action: 'grant-premium', amount: 30, reason: 'app store feature' }).expect(200);
       expect(await premium('ana')).toMatchObject({ premium: true, source: 'promo' });
       await http().post(`/admin/users/${ana}/actions`).set(as('helper')).send({ action: 'grant-droplets', amount: 500, reason: 'test' }).expect(200);
-      await http().post('/v1/pets/koi/adopt').set(as('ana')).expect(200);
+      await http().post('/v1/pets/axolotl/adopt').set(as('ana')).expect(200);
       const detail = (await http().get(`/admin/users/${ana}`).set(as('helper')).expect(200)).body;
       expect(detail.billing.entitlement.source).toBe('promo');
       expect(detail.billing.promos[0]).toMatchObject({ reason: 'app store feature', granted_by: 'helper@example.com' });
       await http().post(`/admin/users/${ana}/actions`).set(as('helper')).send({ action: 'revoke-premium', reason: 'ended' }).expect(200);
       expect((await premium('ana')).premium).toBe(false);
     } finally {
-      await db.query("UPDATE pets SET premium_only = false WHERE slug = 'koi'");
+      await db.query("UPDATE pets SET premium_only = false WHERE slug = 'axolotl'");
     }
   });
 

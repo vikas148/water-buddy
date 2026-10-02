@@ -31,6 +31,7 @@ import com.waterbuddy.core.data.config.ConfigRepository
 import com.waterbuddy.core.data.config.RemoteConfig
 import com.waterbuddy.core.designsystem.PrimaryButton
 import com.waterbuddy.core.model.Mood
+import com.waterbuddy.feature.pet.LocalBuddy
 import com.waterbuddy.feature.pet.PetView
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -68,7 +69,7 @@ fun UpdateRequiredScreen() {
             PetView(Mood.HAPPY, size = 160.dp)
             Text("Time for an update!", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             Text(
-                "Olli has learned new tricks. Please update Water Buddy to keep going. Your water log is safe.",
+                "${LocalBuddy.current.name} has learned new tricks. Please update Water Buddy to keep going. Your water log is safe.",
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

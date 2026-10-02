@@ -108,7 +108,7 @@ data class MeDto(
 data class FriendDto(
     val id: String,
     val name: String,
-    val pet: String = "olli",
+    val pet: String = "koi",
     val todayMl: Int = 0,
     val goalMl: Int = 2000,
     val percent: Int = 0,
@@ -120,7 +120,7 @@ data class FriendDto(
 @Serializable data class FriendMeDto(val code: String, val name: String? = null)
 
 @Serializable
-data class PondSideDto(val name: String, val pet: String = "olli", val ml: Int = 0, val goalMl: Int = 2000, val percent: Int = 0)
+data class PondSideDto(val name: String, val pet: String = "koi", val ml: Int = 0, val goalMl: Int = 2000, val percent: Int = 0)
 
 /** A pond two friends share: [level] is the lower of the two percentages. */
 @Serializable
@@ -159,7 +159,7 @@ data class CollectionDto(
     val droplets: Int = 0,
     val rules: DropletRulesDto = DropletRulesDto(),
     val streak: StreakDto = StreakDto(),
-    val active: String = "olli",
+    val active: String = "koi",
     /** Decorations switched on in the pond. */
     val decor: List<String> = emptyList(),
     val pets: List<PetDto> = emptyList(),
