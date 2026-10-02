@@ -14,6 +14,8 @@ PROJECT=${PROJECT:?set PROJECT to the Google Cloud project id}
 DATABASE_URL=${DATABASE_URL:?set DATABASE_URL to the Postgres connection string}
 REGION=${REGION:-asia-south1}
 GCLOUD=${GCLOUD:-gcloud}
+# On Windows, a gcloud path with spaces ("Cloud SDK") breaks any argument that has spaces too; use the short name.
+if [[ "$GCLOUD" == *" "* ]] && command -v cygpath >/dev/null; then GCLOUD=$(cygpath -u "$(cygpath -d "$GCLOUD")"); fi
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 API_SA="water-buddy-api@$PROJECT.iam.gserviceaccount.com"
 DEPLOY_SA="github-deploy@$PROJECT.iam.gserviceaccount.com"
@@ -100,14 +102,17 @@ docker push "$REPO/admin:$TAG"
 g run deploy water-buddy-admin --image "$REPO/admin:$TAG" --region "$REGION" \
   --allow-unauthenticated --min-instances 0 --max-instances 3 --memory 512Mi
 ADMIN_URL=$(g run services describe water-buddy-admin --region "$REGION" --format 'value(status.url)')
-# The API only answers the panel's browser requests from this address.
-g run services update water-buddy-api --region "$REGION" --update-env-vars "ADMIN_ORIGINS=$ADMIN_URL" >/dev/null
+# Cloud Run serves each service at two addresses; the panel may be opened at either.
+NUMBER=$(g projects describe "$PROJECT" --format 'value(projectNumber)')
+ADMIN_ORIGINS="$ADMIN_URL https://water-buddy-admin-$NUMBER.$REGION.run.app"
+# The API only answers the panel's browser requests from these addresses.
+g run services update water-buddy-api --region "$REGION" --update-env-vars "ADMIN_ORIGINS=$ADMIN_ORIGINS" >/dev/null
 
 say "Google sign-in for the admin panel's address"
 TOKEN=$("$GCLOUD" auth print-access-token)
 AUTH="https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/config"
 DOMAINS=$(curl -fsS -H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: $PROJECT" "$AUTH" \
-  | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const d=JSON.parse(s).authorizedDomains||[];const h=new URL('$ADMIN_URL').host;if(!d.includes(h))d.push(h);console.log(JSON.stringify({authorizedDomains:d}))})")
+  | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const d=JSON.parse(s).authorizedDomains||[];for(const u of '$ADMIN_ORIGINS'.split(' ')){const h=new URL(u).host;if(!d.includes(h))d.push(h)}console.log(JSON.stringify({authorizedDomains:d}))})")
 curl -fsS -X PATCH -H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: $PROJECT" -H "Content-Type: application/json" \
   -d "$DOMAINS" "$AUTH?updateMask=authorizedDomains" >/dev/null
 
@@ -141,6 +146,7 @@ if command -v gh >/dev/null; then
   gh variable set FIREBASE_WEB_API_KEY --body "$WEB_KEY"
   gh variable set API_URL --body "$API_URL"
   gh variable set ADMIN_URL --body "$ADMIN_URL"
+  gh variable set ADMIN_ORIGINS --body "$ADMIN_ORIGINS"
   gh variable set S3_BUCKET --body "$BUCKET"
   gh variable set S3_ENDPOINT --body "https://storage.googleapis.com"
 fi

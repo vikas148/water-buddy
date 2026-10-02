@@ -77,5 +77,5 @@ jobs:
             --allow-unauthenticated --min-instances ${{ vars.API_MIN_INSTANCES || 0 }} --max-instances 5 --memory 512Mi \
             --service-account "water-buddy-api@$PROJECT.iam.gserviceaccount.com" \
             --set-secrets "DATABASE_URL=database-url:latest,S3_ACCESS_KEY_ID=s3-access-key-id:latest,S3_SECRET_ACCESS_KEY=s3-secret-access-key:latest,RTDN_TOKEN=rtdn-token:latest,CRON_TOKEN=cron-token:latest" \
-            --set-env-vars "FIREBASE_PROJECT_ID=${{ vars.FIREBASE_PROJECT_ID }},PLAY_PACKAGE_NAME=com.waterbuddy,STORAGE_DRIVER=s3,S3_BUCKET=${{ vars.S3_BUCKET }},S3_ENDPOINT=${{ vars.S3_ENDPOINT }},S3_REGION=${{ vars.S3_REGION || 'auto' }},ASSET_PUBLIC_BASE_URL=${{ vars.ASSET_PUBLIC_BASE_URL }},ADMIN_ORIGINS=${{ vars.ADMIN_URL }}"
+            --set-env-vars "FIREBASE_PROJECT_ID=${{ vars.FIREBASE_PROJECT_ID }},PLAY_PACKAGE_NAME=com.waterbuddy,STORAGE_DRIVER=s3,S3_BUCKET=${{ vars.S3_BUCKET }},S3_ENDPOINT=${{ vars.S3_ENDPOINT }},S3_REGION=${{ vars.S3_REGION || 'auto' }},ASSET_PUBLIC_BASE_URL=${{ vars.ASSET_PUBLIC_BASE_URL }},ADMIN_ORIGINS=${{ vars.ADMIN_ORIGINS || vars.ADMIN_URL }}"
           curl -fsS "$(gcloud run services describe water-buddy-api --region "$REGION" --project "$PROJECT" --format 'value(status.url)')/health"

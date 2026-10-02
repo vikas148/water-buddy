@@ -10,6 +10,12 @@ import { PG_POOL } from '../../infra/database/database.module';
 export class HealthController {
   constructor(@Inject(PG_POOL) private readonly db: Pool) {}
 
+  /** The bare address, for anyone who opens it in a browser: the API is for the app, not people. */
+  @Get()
+  root() {
+    return { service: 'Water Buddy API', ok: true, health: '/health', privacy: '/privacy' };
+  }
+
   @Get(['health', 'healthz'])
   async check() {
     try {

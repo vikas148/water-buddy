@@ -6,7 +6,8 @@ export function configureApp(app: INestApplication) {
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   // The admin panel runs on its own origin (admin.<domain>, localhost:3001 in development).
   app.enableCors({
-    origin: (process.env.ADMIN_ORIGINS ?? 'http://localhost:3001').split(',').map((o) => o.trim()),
+    // Separated by commas or spaces (Cloud Run gives each service two addresses).
+    origin: (process.env.ADMIN_ORIGINS ?? 'http://localhost:3001').split(/[\s,]+/).filter(Boolean),
     allowedHeaders: ['Authorization', 'Content-Type', 'If-None-Match'],
     exposedHeaders: ['ETag'],
   });

@@ -102,6 +102,7 @@ jobs:
           export WB_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks"
           export WB_API_URL="$API_URL/"
           export WB_VERSION_CODE=$(( ${{ vars.VERSION_CODE_OFFSET || 100 }} + GITHUB_RUN_NUMBER ))
+          export WB_UPLOAD_MAPPING=true
           ./gradlew bundleRelease
       - if: steps.ready.outputs.go == 'true'
         uses: actions/upload-artifact@v4

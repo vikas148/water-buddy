@@ -48,6 +48,12 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Crash reports need R8's mapping to be readable. Uploaded for Play builds (CI sets
+            // WB_UPLOAD_MAPPING=true); other builds keep it in build/outputs/mapping, so a hiccup at
+            // Firebase never fails a build.
+            configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
+                mappingFileUploadEnabled = setting("WB_UPLOAD_MAPPING") == "true"
+            }
         }
         // The release build (shrunk by R8) talking to a local or test server over plain HTTP,
         // to catch shrinking problems before they reach Play. Debug-signed; never uploaded.

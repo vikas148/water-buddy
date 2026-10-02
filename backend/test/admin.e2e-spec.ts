@@ -264,6 +264,7 @@ describe('admin v1: flags, messages, config, users, admins (e2e)', () => {
     it('serves the health check, privacy policy and account deletion page', async () => {
       expect((await http().get('/healthz').expect(200)).body).toEqual({ ok: true });
       expect((await http().get('/health').expect(200)).body).toEqual({ ok: true });
+      expect((await http().get('/').expect(200)).body).toMatchObject({ service: 'Water Buddy API', ok: true });
       const privacy = await http().get('/privacy').expect(200);
       expect(privacy.headers['content-type']).toMatch('text/html');
       expect(privacy.text).toContain('Delete my account and data');
