@@ -13,7 +13,7 @@ import urllib.request
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 3001
 API = sys.argv[2] if len(sys.argv) > 2 else 'http://localhost:8080'
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'public')
-PROXIED = ('/v1/waitlist', '/privacy')
+PROXIED = ('/v1/waitlist', '/privacy', '/delete-account')
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):

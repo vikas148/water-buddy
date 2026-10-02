@@ -15,7 +15,8 @@
     "rewrites": [
       { "source": "/v1/waitlist", "run": { "serviceId": "water-buddy-api", "region": "asia-south1" } },
       { "source": "/v1/waitlist/**", "run": { "serviceId": "water-buddy-api", "region": "asia-south1" } },
-      { "source": "/privacy", "run": { "serviceId": "water-buddy-api", "region": "asia-south1" } }
+      { "source": "/privacy", "run": { "serviceId": "water-buddy-api", "region": "asia-south1" } },
+      { "source": "/delete-account", "run": { "serviceId": "water-buddy-api", "region": "asia-south1" } }
     ]
   }
 }
