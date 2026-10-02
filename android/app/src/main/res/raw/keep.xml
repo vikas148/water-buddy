@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Resources found by name at run time, which the release build's resource shrinker can't see:
+     the Google sign-in client id (GoogleSignIn.kt), generated from google-services.json. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@string/default_web_client_id" />
