@@ -35,7 +35,7 @@ at least 4 phone screenshots (home pond, peeking Olli, stats, reminder notificat
 **Does your app collect or share user data?** Yes, collects. Not shared (Firebase and Google Cloud act as our processors).
 Payment details are handled by Google Play; we only receive what was bought (order number, product) and the subscription's state.
 **Encrypted in transit?** Yes (HTTPS only in release builds).
-**Can users request deletion?** Yes: in the app (More → Delete my account and data) and at `<API_URL>/delete-account`.
+**Can users request deletion?** Yes: in the app (More → Delete my account and data) and at https://waterbuddy.web.app/delete-account.
 
 | Data type | Collected | Purpose | Optional? |
 |-----------|-----------|---------|-----------|
@@ -55,7 +55,7 @@ Nothing is used for advertising or sold.
 
 ## Other forms
 
-- **Privacy policy URL:** `<API_URL>/privacy`
+- **Privacy policy URL:** https://waterbuddy.web.app/privacy
 - **App access:** everything works without signing in; no special access needed for review.
 - **Ads:** No ads.
 - **Content rating:** answer "No" to violence, sexual content, gambling, user-generated content (until friends ship). Expected rating: Everyone / 3+.
