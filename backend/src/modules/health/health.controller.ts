@@ -2,12 +2,15 @@ import { Controller, Get, Inject, Module, ServiceUnavailableException } from '@n
 import { Pool } from 'pg';
 import { PG_POOL } from '../../infra/database/database.module';
 
-/** For Cloud Run and uptime checks: up, and able to reach the database. */
-@Controller('healthz')
+/**
+ * For uptime checks: up, and able to reach the database. /health is the one to use on Cloud Run,
+ * which keeps paths ending in "z" (like /healthz) for itself; /healthz still works locally.
+ */
+@Controller()
 export class HealthController {
   constructor(@Inject(PG_POOL) private readonly db: Pool) {}
 
-  @Get()
+  @Get(['health', 'healthz'])
   async check() {
     try {
       await this.db.query('SELECT 1');

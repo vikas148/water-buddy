@@ -71,7 +71,7 @@ secret rtdn-token "$(random)"
 secret cron-token "$(random)"
 
 say "Database tables"
-(cd "$ROOT/backend" && npm ci --silent && DATABASE_URL="$DATABASE_URL" node scripts/migrate.mjs)
+(cd "$ROOT/backend" && { [ -d node_modules ] || npm ci --silent; } && DATABASE_URL="$DATABASE_URL" node scripts/migrate.mjs)
 
 say "API image"
 "$GCLOUD" auth configure-docker "$REGION-docker.pkg.dev" --quiet >/dev/null
@@ -81,17 +81,16 @@ docker push "$REPO/api:$TAG"
 say "API on Cloud Run"
 ENV="FIREBASE_PROJECT_ID=$PROJECT,PLAY_PACKAGE_NAME=com.waterbuddy,STORAGE_DRIVER=s3,S3_BUCKET=$BUCKET,S3_ENDPOINT=https://storage.googleapis.com,S3_REGION=auto"
 g run deploy water-buddy-api --image "$REPO/api:$TAG" --region "$REGION" \
-  --allow-unauthenticated --min-instances 0 --max-instances 10 --memory 512Mi \
+  --allow-unauthenticated --min-instances 0 --max-instances 5 --memory 512Mi \
   --service-account "$API_SA" \
   --set-secrets "DATABASE_URL=database-url:latest,S3_ACCESS_KEY_ID=s3-access-key-id:latest,S3_SECRET_ACCESS_KEY=s3-secret-access-key:latest,RTDN_TOKEN=rtdn-token:latest,CRON_TOKEN=cron-token:latest" \
   --update-env-vars "$ENV"
 API_URL=$(g run services describe water-buddy-api --region "$REGION" --format 'value(status.url)')
-curl -fsS "$API_URL/healthz" && echo
+curl -fsS "$API_URL/health" && echo
 
 say "Admin panel on Cloud Run"
-WEB_KEY=$(g services api-keys list --format="value(name)" --filter="displayName~'Browser key'" | head -1)
-WEB_KEY=$([ -n "$WEB_KEY" ] && g services api-keys get-key-string "$WEB_KEY" --format="value(keyString)" || true)
-WEB_KEY=${WEB_KEY:-${FIREBASE_WEB_API_KEY:?no Firebase browser API key found; set FIREBASE_WEB_API_KEY}}
+# Firebase console → Project settings → Web API key (also in admin/.env.local).
+WEB_KEY=${FIREBASE_WEB_API_KEY:?set FIREBASE_WEB_API_KEY to the Firebase Web API key}
 docker build -t "$REPO/admin:$TAG" \
   --build-arg NEXT_PUBLIC_API_URL="$API_URL" \
   --build-arg NEXT_PUBLIC_FIREBASE_API_KEY="$WEB_KEY" \
@@ -130,7 +129,8 @@ say "GitHub: deploy every push to main from now on"
 if command -v gh >/dev/null; then
   if ! gh secret list | grep -q '^GCP_SA_KEY'; then
     KEY=$(mktemp)
-    g iam service-accounts keys create "$KEY" --iam-account "$DEPLOY_SA" >/dev/null
+    # gcloud on Windows needs a Windows path.
+    g iam service-accounts keys create "$(cygpath -w "$KEY" 2>/dev/null || echo "$KEY")" --iam-account "$DEPLOY_SA" >/dev/null
     gh secret set GCP_SA_KEY < "$KEY"
     rm -f "$KEY"
   fi

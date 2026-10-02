@@ -64,7 +64,7 @@ export class ServerLogService implements BeforeApplicationShutdown {
   onRequest(req: LoggedRequest, status: number, ms: number) {
     if (req.method === 'OPTIONS') return;
     const route = req.route?.path ? `${req.baseUrl ?? ''}${req.route.path}` : null;
-    if (route === '/healthz') return;
+    if (route === '/health' || route === '/healthz') return;
     this.count(req.method, route ?? '(no route)', status, ms);
 
     // Unknown URLs are mostly bots; they only show up in the counts.
