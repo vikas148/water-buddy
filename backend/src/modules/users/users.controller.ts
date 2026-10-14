@@ -81,6 +81,11 @@ export class UpdateMeDto {
   @ValidateIf((_, v) => v !== null)
   @IsIn(['COOL', 'TEMPERATE', 'HOT', 'VERY_HOT'])
   climate?: string | null;
+
+  /** Where the person lives, picked in the app (ISO 3166 code, e.g. "IN"). The phone's guesses never change it after this. Can't be cleared. */
+  @ValidateIf((_, v) => v !== undefined)
+  @Matches(/^[A-Z]{2}$/)
+  country?: string;
 }
 
 @UseGuards(FirebaseAuthGuard)

@@ -158,6 +158,24 @@ class SettingsRepository @Inject constructor(
         store.edit { it[DISPLAY_NAME] = name }
     }
 
+    /** Where the person lives (ISO 3166 code), once they've picked it; null until then. */
+    val country: Flow<String?> = store.data.map { it[COUNTRY] }
+
+    /** Picked: from then on the server keeps it, whatever the phone reports. */
+    suspend fun setCountry(code: String) {
+        store.edit {
+            it[COUNTRY] = code
+            it[COUNTRY_ASKED] = true
+        }
+    }
+
+    /** Older accounts are asked where they live once; true after they answered or said "Not now". */
+    val countryAsked: Flow<Boolean> = store.data.map { it[COUNTRY_ASKED] ?: false }
+
+    suspend fun setCountryAsked() {
+        store.edit { it[COUNTRY_ASKED] = true }
+    }
+
     /** What was last sent to PATCH /v1/me and POST /v1/devices, so unchanged values aren't re-sent. */
     val sentProfile: Flow<String?> = store.data.map { it[SENT_PROFILE] }
 
@@ -268,6 +286,8 @@ class SettingsRepository @Inject constructor(
         val EXERCISE = intPreferencesKey("exercise_min_week")
         val PREGNANCY = stringPreferencesKey("pregnancy")
         val PENDING_STARTER = stringPreferencesKey("pending_starter")
+        val COUNTRY = stringPreferencesKey("country")
+        val COUNTRY_ASKED = booleanPreferencesKey("country_asked")
     }
 }
 

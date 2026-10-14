@@ -273,6 +273,8 @@ export class AdminUsersService {
       name: mask(u.name),
       city: mask(u.city),
       country: u.country,
+      /** True when the person picked it in the app; false when it's worked out from the phone. */
+      countryChosen: u.country_source === 'USER',
       tz: u.tz,
       status: u.status,
       createdAt: u.created_at,

@@ -22,6 +22,10 @@ export interface Profile {
   heightCm: number | null;
   exerciseMinWeek: number | null;
   climate: string | null;
+  /** Where the person lives (ISO 3166 code). Setting it marks it as their own pick. */
+  country: string | null;
+  /** True once the person picked [country] in the app; until then it's worked out from the phone. Read-only. */
+  countryChosen: boolean;
   /** From the Google account; null for guests. Read-only. */
   email: string | null;
   /** The buddy picked during sign-up (POST /v1/pets/:slug/starter); null until then. Read-only. */
@@ -29,7 +33,7 @@ export interface Profile {
   createdAt: string;
 }
 
-export type ProfilePatch = Partial<Omit<Profile, 'id' | 'createdAt' | 'email' | 'starterPet'>>;
+export type ProfilePatch = Partial<Omit<Profile, 'id' | 'createdAt' | 'email' | 'starterPet' | 'countryChosen'>>;
 
 const COLUMNS: Record<keyof ProfilePatch, string> = {
   name: 'name',
@@ -45,6 +49,7 @@ const COLUMNS: Record<keyof ProfilePatch, string> = {
   heightCm: 'height_cm',
   exerciseMinWeek: 'exercise_min_week',
   climate: 'climate',
+  country: 'country',
 };
 
 /**
@@ -82,7 +87,8 @@ export class UsersService {
   async getMe(userId: string): Promise<Profile> {
     const { rows } = await this.db.query(
       `SELECT id, name, tz, goal_ml, to_char(wake_time, 'HH24:MI') AS wake_time, to_char(sleep_time, 'HH24:MI') AS sleep_time,
-              weight_kg, activity, overlay_mode, sex, birth_year, height_cm, exercise_min_week, climate, email, starter_pet, created_at
+              weight_kg, activity, overlay_mode, sex, birth_year, height_cm, exercise_min_week, climate, country, country_source,
+              email, starter_pet, created_at
        FROM users WHERE id = $1`,
       [userId],
     );
@@ -103,6 +109,8 @@ export class UsersService {
       heightCm: r.height_cm === null ? null : Number(r.height_cm),
       exerciseMinWeek: r.exercise_min_week,
       climate: r.climate,
+      country: r.country,
+      countryChosen: r.country_source === 'USER',
       email: r.email,
       starterPet: r.starter_pet,
       createdAt: r.created_at,
@@ -132,7 +140,7 @@ export class UsersService {
     }
     const entries = Object.entries(patch).filter(([k, v]) => v !== undefined && k in COLUMNS) as [keyof ProfilePatch, unknown][];
     if (entries.length) {
-      const sets = entries.map(([k], i) => `${COLUMNS[k]} = $${i + 2}`).join(', ');
+      const sets = entries.map(([k], i) => `${COLUMNS[k]} = $${i + 2}`).join(', ') + (patch.country ? ", country_source = 'USER'" : '');
       await this.db.query(`UPDATE users SET ${sets} WHERE id = $1`, [userId, ...entries.map(([, v]) => v)]);
       // A new goal or time zone changes whether today counts as met.
       if (patch.goalMl !== undefined || patch.tz !== undefined) await this.progress.refreshDays(userId, [new Date().toISOString()]);

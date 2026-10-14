@@ -65,6 +65,7 @@ class AccountSync @Inject constructor(
             heightCm = s.heightCm,
             exerciseMinWeek = s.exerciseMinPerWeek,
             climate = s.climate.name,
+            country = settings.country.first(),
         )
         val encoded = json.encodeToString(ProfileDto.serializer(), profile)
         if (settings.sentProfile.first() == encoded) return

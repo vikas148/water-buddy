@@ -44,6 +44,7 @@ class AccountRestore @Inject constructor(
             ),
         )
         me.name?.let { settings.setDisplayName(it) }
+        if (me.countryChosen) me.country?.let { settings.setCountry(it) }
         // History, newest first; drinks already on this phone are left as they are.
         var before: String? = null
         for (page in 1..MAX_PAGES) {

@@ -39,7 +39,7 @@ export class LegalController {
     return page(
       'Privacy policy',
       `<h1>Privacy policy</h1>
-<p class="muted">Last updated 2 October 2026</p>
+<p class="muted">Last updated 14 October 2026</p>
 <p>Water Buddy helps you drink enough water with the help of Koi and the other pond buddies. We collect as little as we can,
 and we never sell your data or use it for advertising.</p>
 
@@ -52,7 +52,9 @@ and we never sell your data or use it for advertising.</p>
   <li><b>Your account:</b> if you sign up with Google, your Google account's email address (from Google Sign-In,
     through Firebase Authentication), so you can sign in on a new phone and get your history back, and so we can help
     you if you write to us. If you use the app without an account, we only get an anonymous account ID.</li>
-  <li><b>App version, country and language</b> of your phone, to decide which features and languages you get.</li>
+  <li><b>The country you live in</b>, which you pick when you sign up and can change in Settings (until then, it's
+    worked out from your phone's time zone or SIM card, never from GPS), and your phone's <b>app version and
+    language</b>, to decide which features, offers and languages you get.</li>
   <li><b>Friends:</b> if you use Friends, the name you choose, your friend code, who you're friends with, and nudges
     you send. Friends see your name, your buddy and how much water you've had today.</li>
   <li><b>Purchases:</b> if you subscribe to Premium or buy Droplets, what you bought and when, its Google Play order

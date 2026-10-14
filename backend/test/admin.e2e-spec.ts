@@ -120,6 +120,34 @@ describe('admin v1: flags, messages, config, users, admins (e2e)', () => {
       expect(user.rows[0]).toMatchObject({ app_version: 7, country: 'IN' });
       expect(user.rows[0].last_seen_at).not.toBeNull();
     });
+
+    it('targets where users live: their pick, else their time zone, not the language setting', async () => {
+      const id = await appUser('priya');
+      await http().post('/admin/flags').set(as('owner')).send({ key: 'india_offer', enabled: true, rolloutPct: 100, rules: { countries: ['IN'] }, reason: 'launch' }).expect(201);
+      const offer = async () => (await config('priya', { 'x-country': 'US' }).expect(200)).body.flags.india_offer;
+      const stored = async () => (await db.query('SELECT country, country_source FROM users WHERE id = $1', [id])).rows[0];
+
+      // A phone in India whose language is English (United States).
+      await http().patch('/v1/me').set(as('priya')).send({ tz: 'Asia/Calcutta' }).expect(200);
+      expect(await offer()).toBe(true);
+      expect(await stored()).toEqual({ country: 'IN', country_source: 'DETECTED' });
+      // A time zone with no country: what the phone reports.
+      await http().patch('/v1/me').set(as('priya')).send({ tz: 'UTC' }).expect(200);
+      expect(await offer()).toBe(false);
+      expect((await stored()).country).toBe('US');
+
+      // Picked in the app: neither the phone nor the time zone changes it any more.
+      expect((await http().patch('/v1/me').set(as('priya')).send({ country: 'IN' }).expect(200)).body).toMatchObject({ country: 'IN', countryChosen: true });
+      expect(await offer()).toBe(true);
+      await http().patch('/v1/me').set(as('priya')).send({ tz: 'America/New_York' }).expect(200);
+      expect(await offer()).toBe(true);
+      expect(await stored()).toEqual({ country: 'IN', country_source: 'USER' });
+      expect((await http().get(`/admin/users/${id}`).set(as('boss')).expect(200)).body).toMatchObject({ country: 'IN', countryChosen: true });
+
+      await http().patch('/v1/me').set(as('priya')).send({ country: 'India' }).expect(400);
+      await http().patch('/v1/me').set(as('priya')).send({ country: null }).expect(400);
+      expect((await http().get('/v1/me').set(as('priya')).expect(200)).body.country).toBe('IN');
+    });
   });
 
   describe('message packs', () => {

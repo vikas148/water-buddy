@@ -15,6 +15,7 @@ interface UserDetail {
   name: string | null;
   city: string | null;
   country: string | null;
+  countryChosen: boolean;
   tz: string;
   status: string;
   createdAt: string;
@@ -510,7 +511,10 @@ export default function UserDetailPage() {
               <Row label="Account">{u.account === 'google' ? `Google: ${revealed?.email ?? u.email}` : 'Guest (no account)'}</Row>
               <Row label="City">{revealed?.city ?? u.city ?? '—'}</Row>
               {revealed && <Row label="Firebase UID"><span className="font-mono text-xs">{revealed.firebaseUid}</span></Row>}
-              <Row label="Country">{countryLabel(u.country)}</Row>
+              <Row label="Country">
+                {countryLabel(u.country)}{' '}
+                <span className="text-xs text-slate-500">{u.countryChosen ? '(picked in the app)' : '(guessed from the phone)'}</span>
+              </Row>
               <Row label="Time zone">{u.tz}</Row>
               <Row label="Joined">{formatDate(u.createdAt)}</Row>
               <Row label="Last opened the app">{formatDate(u.lastSeenAt)}</Row>

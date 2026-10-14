@@ -44,6 +44,7 @@ import com.waterbuddy.core.model.Activity
 import com.waterbuddy.core.model.Climate
 import com.waterbuddy.core.model.Pregnancy
 import com.waterbuddy.core.model.Sex
+import com.waterbuddy.country.CountryField
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -161,6 +162,14 @@ fun RoutineForm(draft: OnboardingDraft, edit: Edit) {
                 Chips(EXERCISE_MINUTES.map { it to "$it min" }, draft.exerciseMinutes) { m -> edit { copy(exerciseMinutes = m) } }
             }
         }
+    }
+}
+
+/** Where they live (sign-up only; More changes it later), filled in with the phone's guess. */
+@Composable
+fun CountryForm(draft: OnboardingDraft, edit: Edit) {
+    Question("Your country", "So you get the offers and features meant for where you live.") {
+        CountryField(draft.country) { c -> edit { copy(country = c) } }
     }
 }
 

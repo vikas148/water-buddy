@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
@@ -54,6 +55,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +74,10 @@ import com.waterbuddy.BuildConfig
 import android.content.Intent
 import com.waterbuddy.config.WAITLIST_GIFT
 import com.waterbuddy.config.giftEnds
+import com.waterbuddy.country.CountryPickerSheet
+import com.waterbuddy.country.CountryViewModel
 import com.waterbuddy.core.data.config.ConfigRepository
+import com.waterbuddy.core.data.country.Countries
 import com.waterbuddy.core.data.config.Flag
 import com.waterbuddy.core.data.config.RemoteConfig
 import com.waterbuddy.core.data.domain.DeleteAccount
@@ -306,6 +311,8 @@ fun MoreScreen(
             SettingRow(Icons.Rounded.Flag, WaterColors.Blue, "Daily goal", liters(GoalCalculator.dailyGoalMl(s, config.goal)), onOpenGoal)
             Divider()
             SettingRow(Icons.Rounded.Schedule, WaterColors.Sun, "Reminders", "${s.wakeTime.format(timeFormat)} – ${s.sleepTime.format(timeFormat)}", onOpenReminders)
+            Divider()
+            CountryRow()
             // Hidden while the admin panel has the feature turned off.
             if (config.isOn(Flag.PEEK_OVERLAY)) {
                 Divider()
@@ -567,6 +574,16 @@ private fun SettingRow(icon: ImageVector, tint: Color, title: String, value: Str
         if (value.isNotEmpty()) Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/** Where they live: what they picked, or the phone's guess until then. */
+@Composable
+private fun CountryRow(viewModel: CountryViewModel = hiltViewModel()) {
+    val picked by viewModel.picked.collectAsStateWithLifecycle()
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val code = picked ?: viewModel.guess
+    SettingRow(Icons.Rounded.Public, Color(0xFF26A69A), "Country", code?.let { Countries.named(it)?.label }.orEmpty(), onClick = { picking = true })
+    if (picking) CountryPickerSheet(code, onPick = { viewModel.pick(it); picking = false }, onDismiss = { picking = false })
 }
 
 @Composable

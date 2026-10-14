@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.waterbuddy.account.GoogleSignIn
 import com.waterbuddy.account.GoogleSignInOutcome
 import com.waterbuddy.core.data.config.ConfigRepository
+import com.waterbuddy.core.data.country.CountryGuess
 import com.waterbuddy.core.data.domain.ReminderRescheduler
 import com.waterbuddy.core.data.settings.ActiveBuddy
 import com.waterbuddy.core.data.settings.SettingsRepository
@@ -65,6 +66,8 @@ data class OnboardingDraft(
     /** Set when the person changes the recommended goal (their doctor's advice, say). */
     val goalOverride: Int? = null,
     val starter: String = "koi",
+    /** Where they live (ISO 3166 code), filled in with the phone's guess. Sign-up only; More changes it later. */
+    val country: String? = null,
     /** The goal constants from the admin panel; not part of what's saved. */
     val formula: GoalFormula = GoalFormula.DEFAULT,
 ) {
@@ -149,10 +152,11 @@ class OnboardingViewModel @Inject constructor(
     private val session: AuthSession,
     private val scheduler: SyncScheduler,
     config: ConfigRepository,
+    countryGuess: CountryGuess,
 ) : ViewModel() {
 
     private val formula = config.config.value.goal
-    private val _draft = MutableStateFlow(OnboardingDraft(formula = formula))
+    private val _draft = MutableStateFlow(OnboardingDraft(formula = formula, country = countryGuess.guess()))
     val draft: StateFlow<OnboardingDraft> = _draft
 
     private val _signIn = MutableStateFlow<SignInState>(SignInState.Idle)
@@ -228,6 +232,7 @@ class OnboardingViewModel @Inject constructor(
             val catalog = mapOf("froggy" to Triple("Froggy", "Tadpole", 7), "duckling" to Triple("Ducky", "Duckling", 30))[buddy.slug]
             settings.setActiveBuddy(ActiveBuddy(buddy.slug, catalog?.first ?: buddy.name, catalog?.second, catalog?.third))
             settings.setPendingStarter(buddy.slug)
+            d.country?.let { settings.setCountry(it) }
         }
         scheduler.requestAccountSync(Duration.ofSeconds(1))
     }

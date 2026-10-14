@@ -6,7 +6,7 @@ import { ENTITLED_STATES } from '../billing/billing.service';
  * Every condition given must hold; none means everyone.
  */
 export interface Audience {
-  /** Two-letter country codes, as the phone reports them. */
+  /** Two-letter country codes: where users live (picked in the app, else worked out from the phone). */
   countries?: string[];
   minAppVersion?: number;
   premium?: 'premium' | 'free';

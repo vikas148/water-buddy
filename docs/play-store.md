@@ -49,7 +49,7 @@ Payment details are handled by Google Play; we only receive what was bought (ord
 | Device or other IDs (Firebase installation / anonymous user ID) | Yes | App functionality, Analytics | No |
 | Financial info → Purchase history (Premium subscription state and Droplet pack orders from Google Play) | Yes, only for buyers | App functionality | Yes |
 | Personal info → Name (the name friends see) | Yes, only if entered | App functionality | Yes |
-| Location | **No** (country comes from the phone's language settings, not location) | | |
+| Location → Approximate location (country only: picked by the person at sign-up, until then worked out from the phone's time zone or SIM; never GPS) | Yes | App functionality, Analytics | No |
 
 Nothing is used for advertising or sold.
 

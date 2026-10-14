@@ -51,6 +51,7 @@ import com.waterbuddy.feature.today.stats.StatsScreen
 import com.waterbuddy.config.MaintenanceStrip
 import com.waterbuddy.config.PremiumGiftDialog
 import com.waterbuddy.config.RemoteConfigViewModel
+import com.waterbuddy.country.CountryPrompt
 import com.waterbuddy.onboarding.ReminderHealthBanner
 import com.waterbuddy.settings.MoreScreen
 
@@ -87,6 +88,8 @@ fun MainShell(
     val maintenance = config.maintenanceMessage
     // Koi's thank-you for joining the waitlist early (once).
     PremiumGiftDialog()
+    // Accounts from before sign-up asked for it: where do you live? (once)
+    CountryPrompt()
     val friendsOn = config.isOn(Flag.FRIENDS)
     // An invite link opens Friends with the code filled in.
     LaunchedEffect(inviteCode, friendsOn) {

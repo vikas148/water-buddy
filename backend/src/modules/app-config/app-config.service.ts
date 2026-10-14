@@ -156,17 +156,29 @@ export class AppConfigService {
     };
   }
 
-  /** At most one write per user per hour, so app opens stay cheap. */
-  async touchUser(ctx: ClientContext) {
-    await this.db.query(
-      `UPDATE users SET last_seen_at = now(),
-         app_version = COALESCE($2, app_version),
-         country = COALESCE($3, country)
-       WHERE id = $1
-         AND (last_seen_at IS NULL OR last_seen_at < now() - interval '1 hour'
-              OR app_version IS DISTINCT FROM COALESCE($2, app_version)
-              OR country IS DISTINCT FROM COALESCE($3, country))`,
+  /**
+   * Records the app open (at most one write per user per hour, so app opens stay cheap) and returns
+   * where the user lives: the country they picked in the app, else their time zone's country, else
+   * the one the phone reports. Old app versions report the language setting's country, which is
+   * "US" on many phones far from the US; a time zone can't be fooled that way.
+   */
+  async touchUser(ctx: ClientContext): Promise<string | null> {
+    const { rows } = await this.db.query<{ country: string | null }>(
+      `WITH me AS (
+         SELECT u.id, CASE WHEN u.country_source = 'USER' THEN u.country ELSE COALESCE(t.country, $3, u.country) END AS country
+         FROM users u LEFT JOIN time_zone_countries t ON t.tz = u.tz
+         WHERE u.id = $1
+       ), touched AS (
+         UPDATE users u SET last_seen_at = now(), app_version = COALESCE($2, u.app_version), country = me.country
+         FROM me
+         WHERE u.id = me.id
+           AND (u.last_seen_at IS NULL OR u.last_seen_at < now() - interval '1 hour'
+                OR u.app_version IS DISTINCT FROM COALESCE($2, u.app_version)
+                OR u.country IS DISTINCT FROM me.country)
+       )
+       SELECT country FROM me`,
       [ctx.userId, ctx.appVersion ?? null, ctx.country ?? null],
     );
+    return rows[0]?.country ?? ctx.country ?? null;
   }
 }

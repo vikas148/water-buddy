@@ -30,10 +30,11 @@ export class AppConfigController {
     const version = appVersion && /^\d{1,9}$/.test(appVersion) ? Number(appVersion) : null;
     const region = country && /^[A-Za-z]{2}$/.test(country) ? country.toUpperCase() : null;
     const ctx = { userId: user.id, appVersion: version, country: region, locale: language?.split(',')[0]?.trim() || null };
-    await this.service.touchUser(ctx);
+    // Country rules follow where the user lives (picked in the app), not only what the phone says.
+    const home = await this.service.touchUser(ctx);
     // Joined the waitlist with this account's email: the free month starts now (once), and is in this answer.
     await this.waitlist.claimFreePremium(user.id).catch(() => false);
-    const { body, etag } = await this.service.configFor(ctx);
+    const { body, etag } = await this.service.configFor({ ...ctx, country: home });
     res.setHeader('ETag', etag);
     res.setHeader('Cache-Control', 'private, no-cache');
     if (ifNoneMatch === etag) {

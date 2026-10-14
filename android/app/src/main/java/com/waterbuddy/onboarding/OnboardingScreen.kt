@@ -139,7 +139,10 @@ fun OnboardingScreen(onDone: () -> Unit, viewModel: OnboardingViewModel = hiltVi
         ABOUT -> SurveyPage(1, "Tell us about you", "A few questions to work out how much water you need.", back, next) { AboutForm(draft, viewModel::edit) }
         BODY -> SurveyPage(2, "Your body", "Water needs follow your size.", back, next) { BodyForm(draft, viewModel::edit) }
         ROUTINE -> SurveyPage(3, "Your daily activity", "Moving and sweating use up water.", back, next) { RoutineForm(draft, viewModel::edit) }
-        PLACE -> SurveyPage(4, "Where you live", "Heat makes you lose more water.", back, next) { PlaceForm(draft, viewModel::edit) }
+        PLACE -> SurveyPage(4, "Where you live", "Your country, and how hot it gets there.", back, next) {
+            CountryForm(draft, viewModel::edit)
+            PlaceForm(draft, viewModel::edit)
+        }
         GOAL -> SurveyPage(5, "Your daily goal", "Worked out from your answers.", back, next, nextLabel = "Looks good") { GoalResult(draft, viewModel::edit) }
         BUDDY -> {
             val buddy = STARTER_BUDDIES.first { it.slug == draft.starter }

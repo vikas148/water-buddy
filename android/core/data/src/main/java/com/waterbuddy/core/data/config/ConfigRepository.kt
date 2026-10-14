@@ -1,11 +1,12 @@
 package com.waterbuddy.core.data.config
 
 import android.content.Context
-import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.waterbuddy.core.data.country.CountryGuess
+import com.waterbuddy.core.data.settings.SettingsRepository
 import com.waterbuddy.core.network.ApiConfig
 import com.waterbuddy.core.network.WaterBuddyApi
 import dagger.assisted.Assisted
@@ -18,6 +19,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,9 +33,11 @@ import retrofit2.HttpException
  */
 @Singleton
 class ConfigRepository @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @ApplicationContext context: Context,
     private val api: WaterBuddyApi,
     private val apiConfig: ApiConfig,
+    private val settings: SettingsRepository,
+    private val countryGuess: CountryGuess,
 ) {
     private val store = ConfigStore(File(context.filesDir, "remote_config.json"))
     private val mutex = Mutex()
@@ -45,31 +49,18 @@ class ConfigRepository @Inject constructor(
     /** Throws IOException / HttpException so the worker can retry. */
     suspend fun refresh() = mutex.withLock {
         withContext(Dispatchers.IO) {
-            val locale = Locale.getDefault()
             val response = api.config(
                 etag = store.etag,
                 appVersion = apiConfig.appVersion,
-                country = country(locale),
-                language = locale.toLanguageTag(),
+                // The country they picked; the server prefers that (and the time zone's) over this anyway.
+                country = settings.country.first() ?: countryGuess.guess(),
+                language = Locale.getDefault().toLanguageTag(),
             )
             if (response.code() == 304) return@withContext
             if (!response.isSuccessful) throw HttpException(response)
             val body = response.body() ?: throw IOException("Empty config")
             _config.value = store.save(response.headers()["ETag"], body)
         }
-    }
-
-    /**
-     * Where the person is: the SIM's country, else the mobile network's. The language setting is
-     * only a last resort, since "English (United States)" is the default on many phones far from the US.
-     */
-    private fun country(locale: Locale): String? {
-        val phone = context.getSystemService(TelephonyManager::class.java)
-        return listOfNotNull(
-            runCatching { phone?.simCountryIso }.getOrNull(),
-            runCatching { phone?.networkCountryIso }.getOrNull(),
-            locale.country,
-        ).map { it.trim().uppercase(Locale.ROOT) }.firstOrNull { it.length == 2 && it.all { c -> c in 'A'..'Z' } }
     }
 
     /** After the account is deleted: start again from the built-in values. */

@@ -78,6 +78,8 @@ data class ProfileDto(
     val heightCm: Double? = null,
     val exerciseMinWeek: Int? = null,
     val climate: String? = null,
+    /** Where the person lives, once they've picked it (ISO 3166 code). */
+    val country: String? = null,
 )
 
 /** GET /v1/me: the profile on the server, restored when an existing account signs in on a new phone. */
@@ -96,6 +98,9 @@ data class MeDto(
     val heightCm: Double? = null,
     val exerciseMinWeek: Int? = null,
     val climate: String? = null,
+    val country: String? = null,
+    /** True when [country] was picked in the app; otherwise it's the server's guess. */
+    val countryChosen: Boolean = false,
     val email: String? = null,
     val starterPet: String? = null,
 )
