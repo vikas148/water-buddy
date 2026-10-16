@@ -7,7 +7,7 @@ Region: `asia-south1` (Mumbai). Add a second region only when latency data calls
 | API | Cloud Run `water-buddy-api` (sleeps when idle; set `API_MIN_INSTANCES=1` to keep one warm) | `.github/workflows/backend.yml` on push to `main` |
 | Admin panel | Cloud Run `water-buddy-admin` | `.github/workflows/admin.yml` on push to `main` |
 | Android app | A signed APK to share (GitHub Actions artifact), then Google Play | `.github/workflows/android.yml` on push to `main` |
-| PostgreSQL | Neon (free tier to start) | migrations run by the backend deploy |
+| PostgreSQL 18 | Cloud SQL `water-buddy-db` in Mumbai, next to the API (smallest size, `db-f1-micro`; daily backups, 7 days of undo) | migrations run by the backend deploy, through cloud-sql-proxy |
 | Artwork files | Cloud Storage bucket `<project>-art`, through its S3-compatible API | uploaded from the admin panel |
 | Scheduled jobs | Cloud Scheduler: nightly payment check, campaigns every 5 minutes, daily maintenance | `infra/deploy-first-time.sh` |
 | Sign-in, push, crash reports, analytics | Firebase | |
@@ -20,28 +20,38 @@ Secrets live in GitHub and Google Secret Manager, never in the repo.
 ### 1. Accounts (only you can do these)
 
 1. Turn on billing for the Firebase project's Google Cloud project: Firebase console → ⚙️ → Usage and billing →
-   **Blaze** plan. Cloud Run, Scheduler (3 jobs) and Secret Manager have free tiers that cover a small app.
-2. Create a free Postgres database at https://neon.tech (region Singapore, or Mumbai if offered) and copy its
-   connection string.
-3. Firebase console → Authentication → Sign-in method: **Google** and **Anonymous** both enabled.
+   **Blaze** plan. Cloud Run, Scheduler (3 jobs) and Secret Manager have free tiers that cover a small app;
+   the database (Cloud SQL) is about $9 a month at the smallest size, plus a little for storage and backups.
+2. Firebase console → Authentication → Sign-in method: **Google** and **Anonymous** both enabled.
 
 ### 2. Deploy from your PC
 
 With the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) (`gcloud auth login` as a project owner),
-Docker and the GitHub CLI (`gh auth login`):
+Docker, the GitHub CLI (`gh auth login`) and
+[cloud-sql-proxy](https://cloud.google.com/sql/docs/postgres/sql-proxy#install) on the PATH:
 
 ```bash
-PROJECT=water-buddy-99490 DATABASE_URL='postgresql://...' bash infra/deploy-first-time.sh
+PROJECT=water-buddy-99490 bash infra/deploy-first-time.sh
 ```
 
-It turns on the Google Cloud services, creates the service accounts, storage bucket and secrets, creates the
-tables, deploys the API and admin panel, allows the admin panel's address for Google sign-in, creates the three
-scheduled jobs, and sets the GitHub secrets and variables (`GCP_SA_KEY`, `DATABASE_URL`, `GCP_PROJECT_ID`,
-`API_URL`, `ADMIN_URL`, ...) so every push to `main` deploys from then on. It's safe to run again.
+It turns on the Google Cloud services, creates the service accounts, the database, storage bucket and secrets,
+creates the tables, deploys the API and admin panel, allows the admin panel's address for Google sign-in, creates
+the three scheduled jobs, and sets the GitHub secrets and variables (`GCP_SA_KEY`, `DATABASE_URL`,
+`CLOUDSQL_INSTANCE`, `GCP_PROJECT_ID`, `API_URL`, `ADMIN_URL`, ...) so every push to `main` deploys from then on.
+It's safe to run again.
+
+The database is only reachable through Google's connector, never straight from the internet. Cloud Run uses it
+built in; from your PC, run `cloud-sql-proxy --gcloud-auth --port 5433 water-buddy-99490:asia-south1:water-buddy-db`
+and connect to `postgresql://waterbuddy:<password>@127.0.0.1:5433/waterbuddy` (the password is the `db-password`
+secret: `gcloud secrets versions access latest --secret=db-password`). Port 5433 keeps it apart from the local
+Postgres on 5432. To grow, pick a bigger machine on the instance in the Cloud SQL console (a minute or two of
+downtime) and raise `DB_POOL_MAX` in `.github/workflows/backend.yml` to match: the smallest size allows 25
+connections, `db-g1-small` 50.
 
 Then:
 
-1. Add yourself as the first admin: `cd backend && DATABASE_URL='...' node scripts/add-admin.mjs you@gmail.com owner`
+1. Add yourself as the first admin, with the proxy running:
+   `cd backend && DATABASE_URL='postgresql://waterbuddy:<password>@127.0.0.1:5433/waterbuddy' node scripts/add-admin.mjs you@gmail.com owner`
 2. On the API service in Cloud Run, add the environment variable `SUPPORT_EMAIL` with the address users should
    write to (shown on `/privacy` and `/delete-account`).
 

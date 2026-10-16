@@ -9,7 +9,7 @@ jobs:
     defaults: { run: { working-directory: backend } }
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18  # the same major version as production (Cloud SQL)
         env:
           POSTGRES_USER: waterbuddy
           POSTGRES_PASSWORD: waterbuddy
@@ -65,17 +65,28 @@ jobs:
           docker build -t "$IMAGE" .
           docker push "$IMAGE"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+      # Cloud SQL (CLOUDSQL_INSTANCE, "project:region:name") is only reachable through Google's connector,
+      # so it runs here for the migration; DATABASE_URL then points at 127.0.0.1:5432.
       - name: Migrate the database
         if: steps.ready.outputs.go == 'true'
-        env: { DATABASE_URL: "${{ secrets.DATABASE_URL }}" }
-        run: npm ci && npm run migrate
+        env: { DATABASE_URL: "${{ secrets.DATABASE_URL }}", CLOUDSQL_INSTANCE: "${{ vars.CLOUDSQL_INSTANCE }}" }
+        run: |
+          if [ -n "$CLOUDSQL_INSTANCE" ]; then
+            curl -fsSL -o "$RUNNER_TEMP/cloud-sql-proxy" https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v2.26.2/cloud-sql-proxy.linux.amd64
+            chmod +x "$RUNNER_TEMP/cloud-sql-proxy"
+            "$RUNNER_TEMP/cloud-sql-proxy" --port 5432 "$CLOUDSQL_INSTANCE" &
+            for i in $(seq 1 30); do nc -z 127.0.0.1 5432 && break; sleep 1; done
+          fi
+          npm ci && npm run migrate
       - name: Deploy to Cloud Run
         if: steps.ready.outputs.go == 'true'
+        env: { CLOUDSQL_INSTANCE: "${{ vars.CLOUDSQL_INSTANCE }}" }
         run: |
           gcloud run deploy water-buddy-api \
             --image "$IMAGE" --region "$REGION" --project "$PROJECT" \
             --allow-unauthenticated --min-instances ${{ vars.API_MIN_INSTANCES || 0 }} --max-instances 5 --memory 512Mi --cpu-boost \
             --service-account "water-buddy-api@$PROJECT.iam.gserviceaccount.com" \
+            ${CLOUDSQL_INSTANCE:+--add-cloudsql-instances "$CLOUDSQL_INSTANCE"} \
             --set-secrets "DATABASE_URL=database-url:latest,S3_ACCESS_KEY_ID=s3-access-key-id:latest,S3_SECRET_ACCESS_KEY=s3-secret-access-key:latest,RTDN_TOKEN=rtdn-token:latest,CRON_TOKEN=cron-token:latest" \
-            --set-env-vars "FIREBASE_PROJECT_ID=${{ vars.FIREBASE_PROJECT_ID }},PLAY_PACKAGE_NAME=com.waterbuddy,STORAGE_DRIVER=s3,S3_BUCKET=${{ vars.S3_BUCKET }},S3_ENDPOINT=${{ vars.S3_ENDPOINT }},S3_REGION=${{ vars.S3_REGION || 'auto' }},ASSET_PUBLIC_BASE_URL=${{ vars.ASSET_PUBLIC_BASE_URL }},ADMIN_ORIGINS=${{ vars.ADMIN_ORIGINS || vars.ADMIN_URL }}"
+            --set-env-vars "DB_POOL_MAX=4,FIREBASE_PROJECT_ID=${{ vars.FIREBASE_PROJECT_ID }},PLAY_PACKAGE_NAME=com.waterbuddy,STORAGE_DRIVER=s3,S3_BUCKET=${{ vars.S3_BUCKET }},S3_ENDPOINT=${{ vars.S3_ENDPOINT }},S3_REGION=${{ vars.S3_REGION || 'auto' }},ASSET_PUBLIC_BASE_URL=${{ vars.ASSET_PUBLIC_BASE_URL }},ADMIN_ORIGINS=${{ vars.ADMIN_ORIGINS || vars.ADMIN_URL }}"
           curl -fsS "$(gcloud run services describe water-buddy-api --region "$REGION" --project "$PROJECT" --format 'value(status.url)')/health"

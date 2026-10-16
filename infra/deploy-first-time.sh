@@ -2,16 +2,16 @@
 # First deployment to Google Cloud from your PC, and the GitHub settings that let every push to main
 # deploy after that. Safe to run again: everything it creates is skipped if it already exists.
 #
-# Needs: gcloud (signed in as a project owner: `gcloud auth login`), docker, gh (signed in), node.
+# Needs: gcloud (signed in as a project owner: `gcloud auth login`), docker, gh (signed in), node, and
+# cloud-sql-proxy on the PATH (https://cloud.google.com/sql/docs/postgres/sql-proxy#install).
 # Billing must be on for the project (Firebase "Blaze" plan).
 #
-#   PROJECT=water-buddy-99490 DATABASE_URL='postgresql://...' bash infra/deploy-first-time.sh
+#   PROJECT=water-buddy-99490 bash infra/deploy-first-time.sh
 #
 # Optional: REGION (default asia-south1, Mumbai), GITHUB_REPO (default: this repo).
 set -euo pipefail
 
 PROJECT=${PROJECT:?set PROJECT to the Google Cloud project id}
-DATABASE_URL=${DATABASE_URL:?set DATABASE_URL to the Postgres connection string}
 REGION=${REGION:-asia-south1}
 GCLOUD=${GCLOUD:-gcloud}
 # On Windows, a gcloud path with spaces ("Cloud SDK") breaks any argument that has spaces too; use the short name.
@@ -20,6 +20,8 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 API_SA="water-buddy-api@$PROJECT.iam.gserviceaccount.com"
 DEPLOY_SA="github-deploy@$PROJECT.iam.gserviceaccount.com"
 BUCKET="$PROJECT-art"
+INSTANCE=water-buddy-db
+CONN="$PROJECT:$REGION:$INSTANCE"
 REPO="$REGION-docker.pkg.dev/$PROJECT/water-buddy"
 TAG=$(git -C "$ROOT" rev-parse --short=12 HEAD)
 g() { "$GCLOUD" --project "$PROJECT" --quiet "$@"; }
@@ -29,7 +31,7 @@ random() { node -e "console.log(require('crypto').randomBytes(24).toString('base
 say "Turning on the Google Cloud services"
 g services enable run.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com \
   cloudscheduler.googleapis.com iam.googleapis.com storage.googleapis.com fcm.googleapis.com \
-  identitytoolkit.googleapis.com androidpublisher.googleapis.com pubsub.googleapis.com
+  identitytoolkit.googleapis.com androidpublisher.googleapis.com pubsub.googleapis.com sqladmin.googleapis.com
 
 say "Image registry"
 g artifacts repositories describe water-buddy --location "$REGION" >/dev/null 2>&1 \
@@ -39,12 +41,12 @@ say "Service accounts"
 for sa in water-buddy-api github-deploy; do
   g iam service-accounts describe "$sa@$PROJECT.iam.gserviceaccount.com" >/dev/null 2>&1 || g iam service-accounts create "$sa"
 done
-# The API: delete accounts and sign people out, send pushes, read its secrets.
-for role in firebaseauth.admin firebasecloudmessaging.admin secretmanager.secretAccessor; do
+# The API: delete accounts and sign people out, send pushes, read its secrets, reach the database.
+for role in firebaseauth.admin firebasecloudmessaging.admin secretmanager.secretAccessor cloudsql.client; do
   g projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$API_SA" --role "roles/$role" --condition=None >/dev/null
 done
-# GitHub: build images, deploy to Cloud Run as the API's account, publish the waitlist page (Firebase Hosting).
-for role in run.admin artifactregistry.writer iam.serviceAccountUser firebasehosting.admin; do
+# GitHub: build images, migrate the database, deploy to Cloud Run as the API's account, publish the waitlist page (Firebase Hosting).
+for role in run.admin artifactregistry.writer iam.serviceAccountUser firebasehosting.admin cloudsql.client; do
   g projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$DEPLOY_SA" --role "roles/$role" --condition=None >/dev/null
 done
 
@@ -59,11 +61,32 @@ secret() { # name, value (only set when the secret is new)
     printf '%s' "$2" | g secrets create "$1" --data-file=- --replication-policy=automatic >/dev/null
   fi
 }
-if g secrets describe database-url >/dev/null 2>&1; then
-  printf '%s' "$DATABASE_URL" | g secrets versions add database-url --data-file=- >/dev/null
-else
-  secret database-url "$DATABASE_URL"
+
+say "Database (Cloud SQL for PostgreSQL, next to the API)"
+if ! g sql instances describe "$INSTANCE" >/dev/null 2>&1; then
+  # The smallest size (about $9 a month in Mumbai, 25 connections); pick a bigger tier in the console as users grow.
+  g sql instances create "$INSTANCE" --database-version=POSTGRES_18 --edition=ENTERPRISE --tier=db-f1-micro --region "$REGION" \
+    --storage-type=SSD --storage-size=10GB --storage-auto-increase \
+    --backup-start-time=20:30 --retained-backups-count=7 --enable-point-in-time-recovery --retained-transaction-log-days=7 \
+    --maintenance-window-day=SUN --maintenance-window-hour=21 --ssl-mode=ENCRYPTED_ONLY --deletion-protection --root-password="$(random)"
 fi
+g sql databases describe waterbuddy --instance "$INSTANCE" >/dev/null 2>&1 || g sql databases create waterbuddy --instance "$INSTANCE" >/dev/null
+if ! g secrets describe db-password >/dev/null 2>&1; then
+  secret db-password "$(random)"
+  g sql users create waterbuddy --instance "$INSTANCE" --password "$(g secrets versions access latest --secret db-password)" >/dev/null
+fi
+DB_PASSWORD=$(g secrets versions access latest --secret db-password)
+# Cloud Run reaches the database through the socket its connector provides; the GitHub deploy (and your PC)
+# through cloud-sql-proxy on 127.0.0.1.
+DATABASE_URL="postgresql://waterbuddy:$DB_PASSWORD@localhost/waterbuddy?host=/cloudsql/$CONN"
+if [ "$(g secrets versions access latest --secret database-url 2>/dev/null)" != "$DATABASE_URL" ]; then
+  if g secrets describe database-url >/dev/null 2>&1; then
+    printf '%s' "$DATABASE_URL" | g secrets versions add database-url --data-file=- >/dev/null
+  else
+    secret database-url "$DATABASE_URL"
+  fi
+fi
+
 if ! g secrets describe s3-access-key-id >/dev/null 2>&1; then
   HMAC=$(g storage hmac create "$API_SA" --format="value(metadata.accessId,secret)")
   secret s3-access-key-id "$(cut -f1 <<<"$HMAC")"
@@ -73,7 +96,13 @@ secret rtdn-token "$(random)"
 secret cron-token "$(random)"
 
 say "Database tables"
-(cd "$ROOT/backend" && { [ -d node_modules ] || npm ci --silent; } && DATABASE_URL="$DATABASE_URL" node scripts/migrate.mjs)
+# Port 5433, so a local Postgres on 5432 (docker compose) doesn't get in the way.
+cloud-sql-proxy --gcloud-auth --port 5433 "$CONN" >/dev/null 2>&1 &
+PROXY_PID=$!
+trap 'kill $PROXY_PID 2>/dev/null || true' EXIT
+sleep 5
+(cd "$ROOT/backend" && { [ -d node_modules ] || npm ci --silent; } \
+  && DATABASE_URL="postgresql://waterbuddy:$DB_PASSWORD@127.0.0.1:5433/waterbuddy" node scripts/migrate.mjs)
 
 say "API image"
 "$GCLOUD" auth configure-docker "$REGION-docker.pkg.dev" --quiet >/dev/null
@@ -81,10 +110,10 @@ docker build -t "$REPO/api:$TAG" "$ROOT/backend"
 docker push "$REPO/api:$TAG"
 
 say "API on Cloud Run"
-ENV="FIREBASE_PROJECT_ID=$PROJECT,PLAY_PACKAGE_NAME=com.waterbuddy,STORAGE_DRIVER=s3,S3_BUCKET=$BUCKET,S3_ENDPOINT=https://storage.googleapis.com,S3_REGION=auto"
+ENV="DB_POOL_MAX=4,FIREBASE_PROJECT_ID=$PROJECT,PLAY_PACKAGE_NAME=com.waterbuddy,STORAGE_DRIVER=s3,S3_BUCKET=$BUCKET,S3_ENDPOINT=https://storage.googleapis.com,S3_REGION=auto"
 g run deploy water-buddy-api --image "$REPO/api:$TAG" --region "$REGION" \
   --allow-unauthenticated --min-instances 0 --max-instances 5 --memory 512Mi --cpu-boost \
-  --service-account "$API_SA" \
+  --service-account "$API_SA" --add-cloudsql-instances "$CONN" \
   --set-secrets "DATABASE_URL=database-url:latest,S3_ACCESS_KEY_ID=s3-access-key-id:latest,S3_SECRET_ACCESS_KEY=s3-secret-access-key:latest,RTDN_TOKEN=rtdn-token:latest,CRON_TOKEN=cron-token:latest" \
   --update-env-vars "$ENV"
 API_URL=$(g run services describe water-buddy-api --region "$REGION" --format 'value(status.url)')
@@ -139,7 +168,9 @@ if command -v gh >/dev/null; then
     gh secret set GCP_SA_KEY < "$KEY"
     rm -f "$KEY"
   fi
-  printf '%s' "$DATABASE_URL" | gh secret set DATABASE_URL
+  # The deploy runs cloud-sql-proxy on port 5432 for the migration.
+  printf '%s' "postgresql://waterbuddy:$DB_PASSWORD@127.0.0.1:5432/waterbuddy" | gh secret set DATABASE_URL
+  gh variable set CLOUDSQL_INSTANCE --body "$CONN"
   gh variable set GCP_PROJECT_ID --body "$PROJECT"
   gh variable set GCP_REGION --body "$REGION"
   gh variable set FIREBASE_PROJECT_ID --body "$PROJECT"
@@ -154,5 +185,5 @@ fi
 say "Done"
 echo "API:         $API_URL"
 echo "Admin panel: $ADMIN_URL"
-echo "Next: add yourself as the first admin:"
-echo "  cd backend && DATABASE_URL='<the same connection string>' node scripts/add-admin.mjs you@gmail.com owner"
+echo "Next: add yourself as the first admin (with 'cloud-sql-proxy --gcloud-auth --port 5433 $CONN' running):"
+echo "  cd backend && DATABASE_URL='postgresql://waterbuddy:<db-password secret>@127.0.0.1:5433/waterbuddy' node scripts/add-admin.mjs you@gmail.com owner"
