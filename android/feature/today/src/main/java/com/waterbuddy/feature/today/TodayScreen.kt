@@ -42,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LocalDrink
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Snooze
@@ -118,9 +119,11 @@ fun TodayScreen(
     onOpenPet: () -> Unit = {},
     onOpenReminders: () -> Unit = {},
     onOpenShop: () -> Unit = {},
+    onOpenStats: () -> Unit = {},
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
     val status by viewModel.status.collectAsStateWithLifecycle()
+    val streak by viewModel.streak.collectAsStateWithLifecycle()
     val nextReminder by viewModel.nextReminder.collectAsStateWithLifecycle()
     val visit by viewModel.visit.collectAsStateWithLifecycle()
     val buddyName = LocalBuddy.current.name
@@ -192,6 +195,8 @@ fun TodayScreen(
             onRemove = onRemove,
             pet = pet,
             splash = splash,
+            streak = streak,
+            onStreak = onOpenStats,
         )
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(8.dp))
         if (goalParty) GoalCelebration(current.totalMl, buddyName, onDismiss = { goalParty = false })
@@ -214,12 +219,14 @@ private fun HomeContent(
     onRemove: (DrinkLog) -> Unit,
     pet: PetState,
     splash: DrinkLog?,
+    streak: Int,
+    onStreak: () -> Unit,
 ) {
     val glass = status.settings.glassMl
     var pickingAmount by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        PondHero(status, visit, onBell, onShop, pet, splash)
+        PondHero(status, visit, onBell, onShop, pet, splash, streak, onStreak)
         Column(Modifier.padding(horizontal = 20.dp).offset(y = (-28).dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             PrimaryButton("Drink Water", onClick = { onDrink(glass) }, modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Rounded.Add)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -287,7 +294,7 @@ private fun PremiumChip(onClick: () -> Unit) {
 }
 
 @Composable
-private fun PondHero(status: TodayStatus, visit: Visit?, onBell: () -> Unit, onShop: () -> Unit, pet: PetState, splash: DrinkLog?) {
+private fun PondHero(status: TodayStatus, visit: Visit?, onBell: () -> Unit, onShop: () -> Unit, pet: PetState, splash: DrinkLog?, streak: Int, onStreak: () -> Unit) {
     val progress = status.totalMl.toFloat() / status.goalMl.coerceAtLeast(1)
     val clock = rememberSceneTime()
     // A sleeping buddy sleeps under the stars; otherwise the light picked in More, or the clock.
@@ -310,6 +317,20 @@ private fun PondHero(status: TodayStatus, visit: Visit?, onBell: () -> Unit, onS
             Column(Modifier.weight(1f)) {
                 Text(greeting(status.timeOfDay), style = MaterialTheme.typography.headlineMedium, color = ink)
                 Text(subtitle(status, name), style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.85f))
+                if (streak > 0) {
+                    Row(
+                        Modifier
+                            .padding(top = 6.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = if (dark) 0.18f else 0.75f))
+                            .clickable(role = Role.Button, onClickLabel = "See your stats", onClick = onStreak)
+                            .padding(start = 8.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = WaterColors.Sun, modifier = Modifier.size(16.dp))
+                        Text(" $streak-day streak", style = MaterialTheme.typography.labelLarge, color = ink)
+                    }
+                }
             }
             // Free users see a golden Premium button; subscribers get a quiet Shop icon (for Droplet packs).
             if (!status.config.premium.active) {

@@ -117,7 +117,13 @@ fun MainShell(
             // Below the strip, the tabs don't need to leave room for the status bar themselves.
             Box(Modifier.weight(1f).then(if (maintenance != null) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
                 when (tab) {
-                    Tab.HOME -> TodayScreen(banner = { ReminderHealthBanner() }, onOpenPet = onOpenPet, onOpenReminders = onOpenReminders, onOpenShop = onOpenShop)
+                    Tab.HOME -> TodayScreen(
+                        banner = { ReminderHealthBanner() },
+                        onOpenPet = onOpenPet,
+                        onOpenReminders = onOpenReminders,
+                        onOpenShop = onOpenShop,
+                        onOpenStats = { tab = Tab.STATS },
+                    )
                     Tab.STATS -> StatsScreen(onOpenPremium = onOpenPremium)
                     // Both are switched on from the admin panel (Feature launches).
                     Tab.FRIENDS -> if (friendsOn) {

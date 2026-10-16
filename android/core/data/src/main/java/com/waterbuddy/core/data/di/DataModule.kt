@@ -8,6 +8,7 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import com.waterbuddy.core.data.db.DrinkLogDao
 import com.waterbuddy.core.data.db.MIGRATION_1_2
+import com.waterbuddy.core.data.db.MIGRATION_2_3
 import com.waterbuddy.core.data.db.WaterBuddyDatabase
 import dagger.Module
 import dagger.Provides
@@ -24,7 +25,7 @@ object DataModule {
     @Singleton
     fun database(@ApplicationContext context: Context): WaterBuddyDatabase =
         Room.databaseBuilder(context, WaterBuddyDatabase::class.java, "water-buddy.db")
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .build()
 
     @Provides

@@ -139,7 +139,7 @@ private data class Perk(val icon: ImageVector, val tint: Color, val title: Strin
 private val perks = listOf(
     Perk(Icons.Rounded.Landscape, Color(0xFFE58AB2), "Seasonal ponds", "Cherry blossom, autumn and snowy winter looks for your pond."),
     Perk(Icons.Rounded.Pets, WaterColors.Leaf, "Premium buddies", "Some new buddies come only with Premium."),
-    Perk(Icons.Rounded.Insights, WaterColors.Blue, "Your year in Stats", "A year view, plus insights like your best weekday."),
+    Perk(Icons.Rounded.Insights, WaterColors.Blue, "Your full story in Stats", "All your history and your year, plus when you drink most, your usual first glass and best weekday."),
     Perk(Icons.Rounded.Favorite, WaterColors.Heart, "No ads, ever", "Premium pays for new buddies and art, so the free app stays ad-free too."),
 )
 

@@ -10,6 +10,8 @@ data class DrinkLog(
     val loggedAt: Instant,
     val source: LogSource,
     val synced: Boolean = false,
+    /** The daily goal when it was logged, so a later goal change doesn't rewrite past days; 0 if unknown. */
+    val goalMl: Int = 0,
 )
 
 enum class LogSource { APP, NOTIFICATION, OVERLAY, WIDGET }

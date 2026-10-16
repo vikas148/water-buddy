@@ -246,7 +246,7 @@ private fun PremiumHero(premium: Premium, onOpenPremium: () -> Unit) {
                 )
             }
         }
-        listOf("Seasonal ponds: blossom, autumn and snow", "Premium-only buddies", "Your year and insights in Stats", "No ads, ever").forEach { perk ->
+        listOf("Seasonal ponds: blossom, autumn and snow", "Premium-only buddies", "All your history, your year and habit insights in Stats", "No ads, ever").forEach { perk ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(20.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Check, contentDescription = null, tint = Color(0xFFFF8F6B), modifier = Modifier.size(14.dp))

@@ -14,4 +14,6 @@ data class DrinkLogEntity(
     val synced: Boolean = false,
     /** Removed on the device; kept as a tombstone until the server has been told. */
     @ColumnInfo(defaultValue = "0") val deleted: Boolean = false,
+    /** The daily goal when it was logged (0: unknown, e.g. logged before v3 or restored from the server). */
+    @ColumnInfo(defaultValue = "0") val goalMl: Int = 0,
 )

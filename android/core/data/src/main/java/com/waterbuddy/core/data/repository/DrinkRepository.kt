@@ -19,10 +19,11 @@ class DrinkRepository @Inject constructor(
     private val dao: DrinkLogDao,
     private val clock: Clock,
 ) {
-    suspend fun add(amountMl: Int, source: LogSource): DrinkLog {
-        val log = DrinkLog(UUID.randomUUID().toString(), amountMl, clock.instant(), source)
+    /** [goalMl]: the daily goal right now, remembered with the drink (see [DrinkLog.goalMl]). */
+    suspend fun add(amountMl: Int, source: LogSource, goalMl: Int = 0): DrinkLog {
+        val log = DrinkLog(UUID.randomUUID().toString(), amountMl, clock.instant(), source, goalMl = goalMl)
         dao.upsert(
-            DrinkLogEntity(log.id, log.amountMl, log.loggedAt.toEpochMilli(), log.source.name),
+            DrinkLogEntity(log.id, log.amountMl, log.loggedAt.toEpochMilli(), log.source.name, goalMl = goalMl),
         )
         return log
     }
@@ -30,9 +31,9 @@ class DrinkRepository @Inject constructor(
     /** Hidden from totals right away; the row goes once the server knows about the removal. */
     suspend fun delete(id: String) = dao.markDeleted(id)
 
-    /** Puts a removed log back exactly as it was (same id and time). */
+    /** Puts a removed log back exactly as it was (same id, time and goal). */
     suspend fun restore(log: DrinkLog) = dao.upsert(
-        DrinkLogEntity(log.id, log.amountMl, log.loggedAt.toEpochMilli(), log.source.name),
+        DrinkLogEntity(log.id, log.amountMl, log.loggedAt.toEpochMilli(), log.source.name, goalMl = log.goalMl),
     )
 
     fun observeBetween(from: LocalDateTime, to: LocalDateTime): Flow<List<DrinkLog>> =
@@ -49,5 +50,6 @@ class DrinkRepository @Inject constructor(
         loggedAt = Instant.ofEpochMilli(loggedAtEpochMs),
         source = runCatching { LogSource.valueOf(source) }.getOrDefault(LogSource.APP),
         synced = synced,
+        goalMl = goalMl,
     )
 }

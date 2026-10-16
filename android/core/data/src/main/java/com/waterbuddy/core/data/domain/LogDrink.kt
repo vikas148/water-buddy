@@ -1,10 +1,12 @@
 package com.waterbuddy.core.data.domain
 
+import com.waterbuddy.core.data.config.ConfigRepository
 import com.waterbuddy.core.data.repository.DrinkRepository
 import com.waterbuddy.core.data.settings.SettingsRepository
 import com.waterbuddy.core.data.sync.SyncScheduler
 import com.waterbuddy.core.model.DrinkLog
 import com.waterbuddy.core.model.LogSource
+import com.waterbuddy.core.mood.GoalCalculator
 import javax.inject.Inject
 
 /**
@@ -33,12 +35,15 @@ interface ReminderAlerts {
 class LogDrink @Inject constructor(
     private val drinks: DrinkRepository,
     private val settings: SettingsRepository,
+    private val config: ConfigRepository,
     private val rescheduler: ReminderRescheduler,
     private val alerts: ReminderAlerts,
     private val sync: SyncScheduler,
 ) {
     suspend operator fun invoke(amountMl: Int, source: LogSource): DrinkLog {
-        val log = drinks.add(amountMl, source)
+        // Today's goal goes with the drink, so the day keeps it even if the goal changes later.
+        val goal = settings.current()?.let { GoalCalculator.dailyGoalMl(it, config.config.value.goal) } ?: 0
+        val log = drinks.add(amountMl, source, goal)
         settings.setSnoozeCount(0)
         alerts.dismiss()
         afterChange()

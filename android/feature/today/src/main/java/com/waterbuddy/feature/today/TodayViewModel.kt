@@ -3,6 +3,7 @@ package com.waterbuddy.feature.today
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.waterbuddy.core.data.domain.LogDrink
+import com.waterbuddy.core.data.domain.ObserveHistory
 import com.waterbuddy.core.data.domain.ObserveTodayStatus
 import com.waterbuddy.core.data.domain.ReminderRescheduler
 import com.waterbuddy.core.data.domain.TodayStatus
@@ -19,6 +20,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -32,6 +34,7 @@ sealed interface TodayEvent {
 @HiltViewModel
 class TodayViewModel @Inject constructor(
     observeToday: ObserveTodayStatus,
+    observeHistory: ObserveHistory,
     settings: SettingsRepository,
     private val logDrink: LogDrink,
     private val reminders: ReminderRescheduler,
@@ -40,6 +43,10 @@ class TodayViewModel @Inject constructor(
 
     val status: StateFlow<TodayStatus?> = observeToday()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Days in a row the goal was reached, for the home header. */
+    val streak: StateFlow<Int> = observeHistory(days = 120).map { it.currentStreak }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     val nextReminder: StateFlow<LocalDateTime?> = settings.nextReminderAt
         .map { ms -> ms?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), clock.zone) } }
