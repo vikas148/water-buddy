@@ -8,6 +8,7 @@ import androidx.navigation.compose.rememberNavController
 import com.waterbuddy.Routes
 import com.waterbuddy.feature.billing.PaywallScreen
 import com.waterbuddy.feature.billing.ShopScreen
+import com.waterbuddy.feature.ads.AdScreen
 import com.waterbuddy.feature.ads.RewardedAdCard
 import com.waterbuddy.feature.pet.PetPlayScreen
 import com.waterbuddy.onboarding.OnboardingScreen
@@ -68,6 +69,6 @@ fun WaterBuddyNavHost(
         composable(Routes.REMINDERS) { RemindersEditScreen(onBack = back) }
         composable(Routes.PEEK) { PeekSettingsScreen(onBack = back) }
         composable(Routes.PREMIUM) { PaywallScreen(onBack = back) }
-        composable(Routes.SHOP) { ShopScreen(onBack = back, onOpenPremium = { nav.navigate(Routes.PREMIUM) }, freeDroplets = { RewardedAdCard() }) }
+        composable(Routes.SHOP) { ShopScreen(onBack = back, onOpenPremium = { nav.navigate(Routes.PREMIUM) }, freeDroplets = { RewardedAdCard(AdScreen.SHOP) }) }
     }
 }

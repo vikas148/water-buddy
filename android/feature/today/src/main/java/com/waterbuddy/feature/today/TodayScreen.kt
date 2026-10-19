@@ -123,6 +123,8 @@ fun TodayScreen(
     onOpenStats: () -> Unit = {},
     /** After each glass logged here (the app may show a full-screen ad now and then). */
     onDrinkLogged: () -> Unit = {},
+    /** At the very bottom: a banner, when the admin panel puts one here. */
+    footer: @Composable () -> Unit = {},
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
     val status by viewModel.status.collectAsStateWithLifecycle()
@@ -202,6 +204,7 @@ fun TodayScreen(
             splash = splash,
             streak = streak,
             onStreak = onOpenStats,
+            footer = footer,
         )
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(8.dp))
         if (goalParty) GoalCelebration(current.totalMl, buddyName, onDismiss = { goalParty = false })
@@ -226,6 +229,7 @@ private fun HomeContent(
     splash: DrinkLog?,
     streak: Int,
     onStreak: () -> Unit,
+    footer: @Composable () -> Unit,
 ) {
     val glass = status.settings.glassMl
     var pickingAmount by remember { mutableStateOf(false) }
@@ -252,6 +256,7 @@ private fun HomeContent(
             )
             banner()
             if (status.logs.isNotEmpty()) TodayLog(status.logs, onRemove)
+            footer()
             Spacer(Modifier.height(8.dp))
         }
     }

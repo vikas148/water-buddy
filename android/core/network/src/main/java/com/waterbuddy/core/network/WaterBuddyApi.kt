@@ -72,9 +72,36 @@ data class AdsDto(
     val interstitial: InterstitialAdDto? = null,
 )
 
-@Serializable data class RewardedAdDto(val adUnitId: String, val droplets: Int = 0, val perDay: Int = 0, val remainingToday: Int = 0)
-@Serializable data class BannerAdDto(val adUnitId: String, val screens: List<String> = emptyList())
-@Serializable data class InterstitialAdDto(val adUnitId: String, val everyDrinks: Int = 4, val minMinutesBetween: Int = 60, val perDay: Int = 3)
+/** A time of day ads may show, "HH:MM" to "HH:MM" in the phone's own time, both minutes included. */
+@Serializable data class AdSlotDto(val from: String, val to: String)
+
+/** [slots]: only at these times (empty: any time); [perSlot]: at most this many per slot (0: no limit). */
+@Serializable
+data class RewardedAdDto(
+    val adUnitId: String,
+    val droplets: Int = 0,
+    val perDay: Int = 0,
+    val remainingToday: Int = 0,
+    val minSecondsBetween: Int = 30,
+    val screens: List<String> = listOf("shop", "collection"),
+    val slots: List<AdSlotDto> = emptyList(),
+    val perSlot: Int = 0,
+)
+
+@Serializable
+data class BannerAdDto(val adUnitId: String, val screens: List<String> = emptyList(), val slots: List<AdSlotDto> = emptyList(), val perSlot: Int = 0)
+
+@Serializable
+data class InterstitialAdDto(
+    val adUnitId: String,
+    val triggers: List<String> = listOf("drink"),
+    val everyDrinks: Int = 4,
+    val delaySeconds: Int = 2,
+    val minMinutesBetween: Int = 60,
+    val perDay: Int = 3,
+    val slots: List<AdSlotDto> = emptyList(),
+    val perSlot: Int = 0,
+)
 @Serializable data class AdRewardDto(val granted: Int = 0, val droplets: Int = 0, val remainingToday: Int = 0)
 
 @Serializable data class PlaceDto(val on: Boolean)

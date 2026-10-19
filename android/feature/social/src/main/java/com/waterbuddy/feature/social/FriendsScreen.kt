@@ -190,7 +190,13 @@ class FriendsViewModel @Inject constructor(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FriendsScreen(inviteCode: String? = null, onInviteHandled: () -> Unit = {}, viewModel: FriendsViewModel = hiltViewModel()) {
+fun FriendsScreen(
+    inviteCode: String? = null,
+    onInviteHandled: () -> Unit = {},
+    /** At the very bottom: a banner, when the admin panel puts one here. */
+    footer: @Composable () -> Unit = {},
+    viewModel: FriendsViewModel = hiltViewModel(),
+) {
     val friends by viewModel.friends.collectAsStateWithLifecycle()
     val me by viewModel.me.collectAsStateWithLifecycle()
     val localName by viewModel.localName.collectAsStateWithLifecycle()
@@ -263,6 +269,7 @@ fun FriendsScreen(inviteCode: String? = null, onInviteHandled: () -> Unit = {}, 
                         onReport = { reporting = friend },
                     )
                 }
+                item { footer() }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))

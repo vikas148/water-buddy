@@ -76,7 +76,8 @@ To be taken off the list, write to ${contact()}.</p>
 
 <h2 id="ads">Ads</h2>
 <p>In the countries where we show ads, and only without Premium, the app shows ads from Google AdMob: a banner on some
-screens, an occasional full-screen ad after logging a drink, and ads you choose to watch for Droplets. To show and measure
+screens, an occasional full-screen ad (after logging drinks or when the app opens), and ads you choose to watch for
+Droplets, only at the times of day we set. To show and measure
 them, Google may collect your phone's advertising ID, its IP address and how you interact with the ads, and, if you agree,
 use them to choose ads for you. We never give Google your water log, your sign-up answers or your email address.</p>
 <ul>

@@ -2,23 +2,37 @@ package com.waterbuddy.feature.ads
 
 import com.waterbuddy.core.data.config.Ads
 import java.time.LocalDate
+import java.time.LocalDateTime
+
+/** What sets off a full-screen ad (the admin panel picks which). */
+enum class AdTrigger(val key: String) { DRINK("drink"), OPEN("open") }
 
 /**
- * When a full-screen ad may show after a drink is logged: every [Ads.Interstitial.everyDrinks]
- * drinks, at least [Ads.Interstitial.minMinutesBetween] apart, at most [Ads.Interstitial.perDay] a day.
+ * When a full-screen ad may show, as set in the admin panel: on a chosen trigger, every
+ * [Ads.Interstitial.everyDrinks] drinks (for the drink trigger), at least
+ * [Ads.Interstitial.minMinutesBetween] apart, at most [Ads.Interstitial.perDay] a day, and only in
+ * the ad hours it follows (at most so many per time slot).
  */
-data class InterstitialState(val drinksSince: Int = 0, val lastShownAtMs: Long? = null, val shownToday: Int = 0, val day: LocalDate? = null) {
+data class InterstitialState(
+    val drinksSince: Int = 0,
+    /** When one showed today, oldest first. */
+    val shownToday: List<LocalDateTime> = emptyList(),
+    val day: LocalDate? = null,
+) {
     /** A drink was logged on [today]. */
     fun afterDrink(today: LocalDate): InterstitialState = newDay(today).copy(drinksSince = drinksSince + 1)
 
-    fun due(rules: Ads.Interstitial, nowMs: Long, today: LocalDate): Boolean {
-        val s = newDay(today)
-        return s.drinksSince >= rules.everyDrinks &&
-            s.shownToday < rules.perDay &&
-            (s.lastShownAtMs == null || nowMs - s.lastShownAtMs >= rules.minMinutesBetween * 60_000L)
+    fun due(rules: Ads.Interstitial, trigger: AdTrigger, now: LocalDateTime): Boolean {
+        if (trigger.key !in rules.triggers) return false
+        val s = newDay(now.toLocalDate())
+        if (trigger == AdTrigger.DRINK && s.drinksSince < rules.everyDrinks) return false
+        if (s.shownToday.size >= rules.perDay) return false
+        val last = s.shownToday.lastOrNull()
+        if (last != null && last.plusMinutes(rules.minMinutesBetween.toLong()).isAfter(now)) return false
+        return rules.timing.allows(now.toLocalTime(), s.shownToday.map { it.toLocalTime() })
     }
 
-    fun shown(nowMs: Long, today: LocalDate): InterstitialState = newDay(today).copy(drinksSince = 0, lastShownAtMs = nowMs, shownToday = newDay(today).shownToday + 1)
+    fun shown(now: LocalDateTime): InterstitialState = newDay(now.toLocalDate()).let { it.copy(drinksSince = 0, shownToday = it.shownToday + now) }
 
-    private fun newDay(today: LocalDate) = if (day == today) this else copy(shownToday = 0, day = today)
+    private fun newDay(today: LocalDate) = if (day == today) this else InterstitialState(drinksSince = drinksSince, day = today)
 }

@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,7 +39,10 @@ import com.waterbuddy.core.data.config.Ads
 import com.waterbuddy.core.designsystem.FrostedCard
 import com.waterbuddy.core.designsystem.WaterColors
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDateTime
+import java.time.LocalTime
 import javax.inject.Inject
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 @HiltViewModel
@@ -50,16 +54,33 @@ class AdsViewModel @Inject constructor(private val manager: AdsManager) : ViewMo
     val privacyOptionsRequired: StateFlow<Boolean> = manager.privacyOptionsRequired
 
     fun prepare(activity: Activity) = manager.prepare(activity)
+    fun bannerOn(screen: String, now: LocalTime) = manager.bannerOn(screen, now)
+    fun rewardBlocked(now: LocalDateTime) = manager.rewardBlocked(now)
     fun watch(activity: Activity, onDone: (RewardOutcome) -> Unit) = manager.showRewarded(activity, onDone)
     fun onDrinkLogged(activity: Activity) = manager.onDrinkLogged(activity)
     fun privacyOptions(activity: Activity) = manager.showPrivacyOptions(activity)
 }
 
-/** Screens a banner can go on; the admin panel picks which (Ads → Banner). */
+/** Screens with ads; the admin panel picks which (Ads → Banner, Rewarded). */
 object AdScreen {
+    const val HOME = "home"
     const val STATS = "stats"
+    const val FRIENDS = "friends"
     const val COLLECTION = "collection"
     const val MORE = "more"
+    const val SHOP = "shop"
+}
+
+/** The time now, updated every minute (ad hours start and end on the minute). */
+@Composable
+private fun rememberNow(): LocalDateTime {
+    val now by produceState(LocalDateTime.now()) {
+        while (true) {
+            delay((60 - LocalDateTime.now().second) * 1000L)
+            value = LocalDateTime.now()
+        }
+    }
+    return now
 }
 
 /**
@@ -75,13 +96,14 @@ fun AdsStarter(viewModel: AdsViewModel = hiltViewModel()) {
     }
 }
 
-/** A banner at the bottom of [screen], when the admin panel puts one there. Nothing otherwise. */
+/** A banner at the bottom of [screen], when the admin panel puts one there (in its ad hours). Nothing otherwise. */
 @Composable
 fun AdBanner(screen: String, modifier: Modifier = Modifier, viewModel: AdsViewModel = hiltViewModel()) {
     val ads by viewModel.ads.collectAsStateWithLifecycle()
     val ready by viewModel.ready.collectAsStateWithLifecycle()
-    val banner = ads.banner?.takeIf { screen in it.screens } ?: return
-    if (!ready) return
+    val now = rememberNow()
+    if (!ready || ads.banner == null) return
+    val banner = viewModel.bannerOn(screen, now.toLocalTime()) ?: return
     BoxWithConstraints(modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
         val width = maxWidth.value.toInt()
         AndroidView(
@@ -97,9 +119,9 @@ fun AdBanner(screen: String, modifier: Modifier = Modifier, viewModel: AdsViewMo
     }
 }
 
-/** "Watch an ad, get 20 Droplets": only when the admin panel turns rewarded ads on for this user. */
+/** "Watch an ad, get 20 Droplets" on [screen]: only when the admin panel turns rewarded ads on there for this user. */
 @Composable
-fun RewardedAdCard(modifier: Modifier = Modifier, viewModel: AdsViewModel = hiltViewModel()) {
+fun RewardedAdCard(screen: String, modifier: Modifier = Modifier, viewModel: AdsViewModel = hiltViewModel()) {
     val ads by viewModel.ads.collectAsStateWithLifecycle()
     val ready by viewModel.ready.collectAsStateWithLifecycle()
     val loaded by viewModel.rewardedReady.collectAsStateWithLifecycle()
@@ -107,8 +129,11 @@ fun RewardedAdCard(modifier: Modifier = Modifier, viewModel: AdsViewModel = hilt
     val activity = LocalActivity.current
     var playing by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
-    val rewarded = ads.rewarded ?: return
+    // Re-checked every minute and after each ad (the count and the ad hours change).
+    val now = rememberNow()
+    val rewarded = ads.rewarded?.takeIf { screen in it.screens } ?: return
     if (!ready) return
+    val blocked = remember(now, left, playing, ads) { viewModel.rewardBlocked(LocalDateTime.now()) }
 
     FrostedCard(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -116,16 +141,13 @@ fun RewardedAdCard(modifier: Modifier = Modifier, viewModel: AdsViewModel = hilt
             Column(Modifier.weight(1f)) {
                 Text("Watch an ad, get ${rewarded.droplets} Droplets", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    when {
-                        left <= 0 -> "That's all for today. More tomorrow!"
-                        else -> "$left left today"
-                    },
+                    blocked ?: "$left left today",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             FilledTonalButton(
-                enabled = left > 0 && loaded && !playing && activity != null,
+                enabled = blocked == null && loaded && !playing && activity != null,
                 onClick = {
                     val a = activity ?: return@FilledTonalButton
                     playing = true
@@ -140,7 +162,7 @@ fun RewardedAdCard(modifier: Modifier = Modifier, viewModel: AdsViewModel = hilt
                     }
                 },
             ) {
-                if (playing || (left > 0 && !loaded)) {
+                if (playing || (blocked == null && !loaded)) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
                     Text("Watch")

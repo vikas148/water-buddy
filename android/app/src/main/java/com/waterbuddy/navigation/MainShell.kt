@@ -134,11 +134,12 @@ fun MainShell(
                         onOpenShop = onOpenShop,
                         onOpenStats = { tab = Tab.STATS },
                         onDrinkLogged = { activity?.let(ads::onDrinkLogged) },
+                        footer = { AdBanner(AdScreen.HOME) },
                     )
                     Tab.STATS -> StatsScreen(onOpenPremium = onOpenPremium, footer = { AdBanner(AdScreen.STATS) })
                     // Both are switched on from the admin panel (Feature launches).
                     Tab.FRIENDS -> if (friendsOn) {
-                        FriendsScreen(inviteCode = inviteCode, onInviteHandled = onInviteHandled)
+                        FriendsScreen(inviteCode = inviteCode, onInviteHandled = onInviteHandled, footer = { AdBanner(AdScreen.FRIENDS) })
                     } else {
                         ComingSoon(
                             title = "Friends are coming soon",
@@ -150,7 +151,7 @@ fun MainShell(
                         CollectionScreen(
                             onOpenPremium = onOpenPremium,
                             onOpenShop = onOpenShop,
-                            freeDroplets = { RewardedAdCard() },
+                            freeDroplets = { RewardedAdCard(AdScreen.COLLECTION) },
                             footer = { AdBanner(AdScreen.COLLECTION) },
                         )
                     } else {

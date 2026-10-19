@@ -163,10 +163,13 @@ Each person gets a campaign once, and at most 2 campaigns in any 7 days. On the 
 
 ### 11. Ads (AdMob)
 
-The admin panel's **Ads** page decides where and which ads show: the countries (everywhere, only some, or all
-but some), a rollout %, no ads in a new account's first days, and each kind on its own: rewarded (watch an ad for
-Droplets, with a daily limit), a banner on chosen screens, and full-screen ads after logging a drink (every few drinks,
-minutes apart, a daily limit). Ads are off until it's saved, Premium never sees them, and they never show in the
+The admin panel's **Ads** page decides everything about ads: the countries (everywhere, only some, or all but
+some), a rollout %, no ads in a new account's first days, ad hours (any time, or time slots in each user's own time,
+with a limit per slot), and each kind on its own: rewarded (watch an ad for Droplets: which screens, amount, daily
+limit, seconds between), a banner on chosen screens, and full-screen ads after logging drinks and/or when the app opens
+(every few drinks, a delay, minutes apart, a daily limit). Each kind chooses whether it follows the ad hours; the page
+sums up what a free user gets. For "2 a day, morning or night": time slots 07:00-10:00 and 20:00-23:00, 1 per slot,
+and a daily limit of 2. Ads are off until it's saved, Premium never sees them, and they never show in the
 peeking pet or notifications. Turn on **Test ads** there to try everything with Google's sample ads first.
 
 1. Create an AdMob account at https://admob.google.com with the Google account that owns the Play listing, then

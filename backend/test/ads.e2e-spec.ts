@@ -25,8 +25,8 @@ const IN_ONLY = {
   testAds: false,
   countries: { mode: 'only', list: ['IN'] },
   newUserGraceDays: 0,
-  rewarded: { enabled: true, adUnitId: UNIT, droplets: 20, perDay: 2 },
-  banner: { enabled: true, adUnitId: UNIT, screens: ['stats'] },
+  rewarded: { ...DEFAULT_ADS.rewarded, enabled: true, adUnitId: UNIT, droplets: 20, perDay: 2 },
+  banner: { ...DEFAULT_ADS.banner, enabled: true, adUnitId: UNIT, screens: ['stats'] },
 };
 
 describe('ads (e2e)', () => {
@@ -91,8 +91,8 @@ describe('ads (e2e)', () => {
 
     expect(await adsOf('priya')).toEqual({
       show: true,
-      rewarded: { adUnitId: UNIT, droplets: 20, perDay: 2, remainingToday: 2 },
-      banner: { adUnitId: UNIT, screens: ['stats'] },
+      rewarded: { adUnitId: UNIT, droplets: 20, perDay: 2, remainingToday: 2, minSecondsBetween: 30, screens: ['shop', 'collection'], slots: [], perSlot: 0 },
+      banner: { adUnitId: UNIT, screens: ['stats'], slots: [], perSlot: 0 },
       interstitial: null,
     });
     expect((await adsOf('sam')).show).toBe(false);
@@ -128,5 +128,30 @@ describe('ads (e2e)', () => {
 
     // The admin page counts them.
     expect((await http().get('/admin/ads').set(as('boss')).expect(200)).body.stats).toEqual({ rewards24h: 2, rewards7d: 2, droplets7d: 40, viewers7d: 1 });
+  });
+
+  it('pays rewarded Droplets only in the ad hours, once per time slot', async () => {
+    const id = await person('priya', 'IN');
+    await db.query("UPDATE users SET tz = 'UTC' WHERE id = $1", [id]);
+    const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const nowMin = new Date().getUTCHours() * 60 + new Date().getUTCMinutes();
+    // A slot around now, and one far from it.
+    const around = { from: hhmm(Math.max(0, nowMin - 60)), to: hhmm(Math.min(23 * 60 + 59, nowMin + 60)) };
+    const farStart = ((Math.floor(nowMin / 60) + 12) % 24) * 60;
+    const far = { from: hhmm(farStart), to: hhmm(farStart + 30) };
+    const hours = (slots: { from: string; to: string }[]) => ({ ...IN_ONLY, schedule: { anyTime: false, slots, perSlot: 1 }, rewarded: { ...IN_ONLY.rewarded, perDay: 3 } });
+
+    await save(hours([far])).expect(200);
+    expect((await adsOf('priya')).rewarded).toMatchObject({ slots: [far], perSlot: 1 });
+    const closed = await http().post('/v1/ads/reward').set(as('priya')).expect(429);
+    expect(closed.body.message).toContain('Rewarded ads are on at');
+    expect(closed.body.message).toContain('Next one');
+
+    await save(hours([around])).expect(200);
+    await http().post('/v1/ads/reward').set(as('priya')).expect(200);
+    await db.query("UPDATE wallet_txns SET created_at = created_at - interval '1 minute' WHERE user_id = $1", [id]);
+    // Still within the daily limit (3), but this slot's one is used.
+    const used = await http().post('/v1/ads/reward').set(as('priya')).expect(429);
+    expect(used.body.message).toContain("That's the ad for now");
   });
 });
