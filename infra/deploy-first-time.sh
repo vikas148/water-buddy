@@ -46,9 +46,14 @@ done
 for role in firebaseauth.admin firebasecloudmessaging.admin secretmanager.secretAccessor cloudsql.client; do
   g projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$API_SA" --role "roles/$role" --condition=None >/dev/null
 done
-# GitHub: build images, migrate the database, deploy to Cloud Run as the API's account, publish the waitlist page (Firebase Hosting).
-for role in run.admin artifactregistry.writer iam.serviceAccountUser firebasehosting.admin cloudsql.client; do
+# GitHub: build images, migrate the database, deploy to Cloud Run, publish the waitlist page (Firebase Hosting).
+for role in run.admin artifactregistry.writer firebasehosting.admin cloudsql.client; do
   g projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$DEPLOY_SA" --role "roles/$role" --condition=None >/dev/null
+done
+# ...running the services as their own two accounts only, not as any account in the project.
+for sa in water-buddy-api water-buddy-admin; do
+  g iam service-accounts add-iam-policy-binding "$sa@$PROJECT.iam.gserviceaccount.com" \
+    --member "serviceAccount:$DEPLOY_SA" --role roles/iam.serviceAccountUser >/dev/null
 done
 
 say "Artwork storage (Cloud Storage, through its S3-compatible API)"
