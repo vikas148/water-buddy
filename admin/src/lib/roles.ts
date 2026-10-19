@@ -13,6 +13,7 @@ export const NAV: { href: string; label: string; roles: AdminRole[] }[] = [
   { href: '/pets', label: 'Pet catalog', roles: ['owner', 'admin', 'content'] },
   { href: '/messages', label: 'Message packs', roles: ['owner', 'admin', 'content'] },
   { href: '/campaigns', label: 'Campaigns', roles: ['owner', 'admin', 'content'] },
+  { href: '/ads', label: 'Ads', roles: ['owner', 'admin', 'analyst'] },
   { href: '/moderation', label: 'Moderation & support', roles: ['owner', 'admin', 'support'] },
   { href: '/logs', label: 'Server logs', roles: ['owner', 'admin', 'support'] },
   { href: '/config', label: 'App config', roles: ['owner', 'admin'] },

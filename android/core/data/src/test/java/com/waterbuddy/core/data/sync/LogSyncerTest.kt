@@ -111,6 +111,7 @@ private class FakeApi : WaterBuddyApi {
 
     override suspend fun createSession(body: SessionRequest) = SessionResponse("user")
     override suspend fun config(etag: String?, appVersion: Int, country: String?, language: String) = throw NotImplementedError()
+    override suspend fun adReward() = throw NotImplementedError()
     override suspend fun deleteAccount() = throw NotImplementedError()
     override suspend fun updateProfile(body: com.waterbuddy.core.network.ProfileDto) = throw NotImplementedError()
     override suspend fun registerDevice(body: com.waterbuddy.core.network.DeviceDto) = throw NotImplementedError()

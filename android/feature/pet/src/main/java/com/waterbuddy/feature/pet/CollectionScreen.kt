@@ -156,7 +156,15 @@ private fun rarityColor(rarity: String) = when (rarity) {
 /** Earn Droplets by drinking; adopt new buddies with them; choose who lives in the pond. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CollectionScreen(onOpenPremium: () -> Unit, onOpenShop: () -> Unit = {}, viewModel: CollectionViewModel = hiltViewModel()) {
+fun CollectionScreen(
+    onOpenPremium: () -> Unit,
+    onOpenShop: () -> Unit = {},
+    /** Under the Droplets card: "watch an ad, get Droplets", when the admin panel turns it on. */
+    freeDroplets: @Composable () -> Unit = {},
+    /** At the very bottom: a banner, when the admin panel puts one here. */
+    footer: @Composable () -> Unit = {},
+    viewModel: CollectionViewModel = hiltViewModel(),
+) {
     val collection by viewModel.collection.collectAsStateWithLifecycle()
     val premium by viewModel.premium.collectAsStateWithLifecycle()
     val localBest by viewModel.localBestStreak.collectAsStateWithLifecycle()
@@ -207,6 +215,7 @@ fun CollectionScreen(onOpenPremium: () -> Unit, onOpenShop: () -> Unit = {}, vie
                             }
                         }
                         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp)) }
+                        Box(Modifier.padding(top = 12.dp)) { freeDroplets() }
                     }
                 }
                 items(c?.pets.orEmpty().filter { it.kind != "decor" }, key = { it.slug }) { pet ->
@@ -222,6 +231,7 @@ fun CollectionScreen(onOpenPremium: () -> Unit, onOpenShop: () -> Unit = {}, vie
                     }
                     items(decorations, key = { it.slug }) { d -> DecorCard(d, onClick = { selected = d.slug }) }
                 }
+                item(span = { GridItemSpan(2) }) { footer() }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))

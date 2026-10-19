@@ -161,6 +161,27 @@ finishes big ones.
 Each person gets a campaign once, and at most 2 campaigns in any 7 days. On the phone they show under
 "News and tips", silently during the user's sleep hours; tapping opens the screen picked in the campaign.
 
+### 11. Ads (AdMob)
+
+The admin panel's **Ads** page decides where and which ads show: the countries (everywhere, only some, or all
+but some), a rollout %, no ads in a new account's first days, and each kind on its own: rewarded (watch an ad for
+Droplets, with a daily limit), a banner on chosen screens, and full-screen ads after logging a drink (every few drinks,
+minutes apart, a daily limit). Ads are off until it's saved, Premium never sees them, and they never show in the
+peeking pet or notifications. Turn on **Test ads** there to try everything with Google's sample ads first.
+
+1. Create an AdMob account at https://admob.google.com with the Google account that owns the Play listing, then
+   Apps → Add app → Android → Water Buddy (link it to the Play listing once it's live).
+2. Its app ID (`ca-app-pub-…~…`) goes in the GitHub variable `ADMOB_APP_ID`; the next build uses it. Without it,
+   builds use Google's sample app ID, which only ever serves test ads.
+3. Create three ad units (Rewarded, Banner, Interstitial) and paste their IDs into the Ads page, then turn Test ads
+   off. The rewarded unit's reward amount in AdMob doesn't matter: the admin panel sets the Droplets.
+4. Privacy & messaging → European regulations → create and publish a message for Water Buddy: it's the consent form
+   the app shows in the EEA, UK and Switzerland. People change their choice later in More → Ad privacy choices.
+5. AdMob asks for `app-ads.txt` on the website in the Play listing: put the line AdMob shows you
+   (`google.com, pub-…, DIRECT, f08c47fec0942fa0`) in `web/public/app-ads.txt` and push.
+6. Play Console → App content → Ads: "Yes, my app contains ads", and update Data safety as in
+   [docs/play-store.md](../docs/play-store.md).
+
 ## The waitlist page
 
 `web/public` is the sign-up page at https://waterbuddy.web.app (Firebase Hosting, site `waterbuddy`). Sign-ups go to

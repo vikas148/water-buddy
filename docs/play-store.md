@@ -32,7 +32,7 @@ at least 4 phone screenshots (home pond, peeking Olli, stats, reminder notificat
 
 ## Data safety
 
-**Does your app collect or share user data?** Yes, collects. Not shared (Firebase and Google Cloud act as our processors).
+**Does your app collect or share user data?** Yes, collects and shares. Firebase and Google Cloud act as our processors (not sharing); the Google Mobile Ads SDK (AdMob) shares the data marked "shared" below with Google for ads, in the countries where the admin panel turns ads on.
 Payment details are handled by Google Play; we only receive what was bought (order number, product) and the subscription's state.
 **Encrypted in transit?** Yes (HTTPS only in release builds).
 **Can users request deletion?** Yes: in the app (More → Delete my account and data) and at https://waterbuddy.web.app/delete-account.
@@ -44,20 +44,20 @@ Payment details are handled by Google Play; we only receive what was bought (ord
 | Personal info → Other (year of birth, sex, for the goal) | Yes, only if entered | App functionality | Yes |
 | Health and fitness → Health info (height, weight, for the goal) | Yes, only if entered | App functionality | Yes |
 | Health and fitness → Fitness info (activity, exercise minutes, for the goal) | Yes, only if entered | App functionality | Yes |
-| App activity → App interactions | Yes | Analytics | No |
-| App info and performance → Crash logs, Diagnostics | Yes | Analytics | No |
-| Device or other IDs (Firebase installation / anonymous user ID) | Yes | App functionality, Analytics | No |
+| App activity → App interactions | Yes; shared with Google (AdMob) | Analytics; Advertising or marketing, Fraud prevention (AdMob) | No |
+| App info and performance → Crash logs, Diagnostics | Yes; diagnostics shared with Google (AdMob) | Analytics; Advertising, Fraud prevention (AdMob) | No |
+| Device or other IDs (Firebase installation / anonymous user ID; the advertising ID, through AdMob) | Yes; advertising ID shared with Google (AdMob) | App functionality, Analytics; Advertising or marketing, Fraud prevention (AdMob) | No |
 | Financial info → Purchase history (Premium subscription state and Droplet pack orders from Google Play) | Yes, only for buyers | App functionality | Yes |
 | Personal info → Name (the name friends see) | Yes, only if entered | App functionality | Yes |
-| Location → Approximate location (country only: picked by the person at sign-up, until then worked out from the phone's time zone or SIM; never GPS) | Yes | App functionality, Analytics | No |
+| Location → Approximate location (country: picked by the person at sign-up, until then worked out from the phone's time zone or SIM; never GPS. AdMob also works it out from the IP address) | Yes; shared with Google (AdMob) | App functionality, Analytics; Advertising, Fraud prevention (AdMob) | No |
 
-Nothing is used for advertising or sold.
+Nothing is sold. Where ads are on (admin panel → Ads), AdMob uses the shared data above to show and measure ads; in the EEA, UK and Switzerland only after consent (Google's consent form, changed later in More → Ad privacy choices). Premium users get no ads, and the ad SDK isn't started for them.
 
 ## Other forms
 
 - **Privacy policy URL:** https://waterbuddy.web.app/privacy
 - **App access:** everything works without signing in; no special access needed for review.
-- **Ads:** No ads.
+- **Ads:** Yes, contains ads (Google AdMob; where and which are set in the admin panel; none for Premium).
 - **Content rating:** answer "No" to violence, sexual content, gambling, user-generated content (until friends ship). Expected rating: Everyone / 3+.
 - **Target audience:** 13 and over (the privacy policy says it isn't directed at children).
 - **Health apps declaration:** it's a general wellness app (hydration reminders), no medical claims.

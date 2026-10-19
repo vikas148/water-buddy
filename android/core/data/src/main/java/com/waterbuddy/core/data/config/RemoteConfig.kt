@@ -35,12 +35,29 @@ data class Premium(
     val gift: String? = null,
 )
 
+/**
+ * The ads this user gets, set on the admin panel's Ads page (where, which kinds, how often). None
+ * until the app has fetched its config, and never for Premium.
+ */
+data class Ads(
+    val rewarded: Rewarded? = null,
+    val banner: Banner? = null,
+    val interstitial: Interstitial? = null,
+) {
+    val show: Boolean get() = rewarded != null || banner != null || interstitial != null
+
+    data class Rewarded(val adUnitId: String, val droplets: Int, val perDay: Int, val remainingToday: Int)
+    data class Banner(val adUnitId: String, val screens: Set<String>)
+    data class Interstitial(val adUnitId: String, val everyDrinks: Int, val minMinutesBetween: Int, val perDay: Int)
+}
+
 /** What the app reads from GET /v1/config, with the built-in values filled in for anything missing. */
 data class RemoteConfig(
     private val flags: Map<String, Boolean> = emptyMap(),
     /** This user's variant in each running experiment (see the admin panel's Experiments). */
     val experiments: Map<String, String> = emptyMap(),
     val premium: Premium = Premium(),
+    val ads: Ads = Ads(),
     /** Builds below this version code must update. */
     val minSupportedVersion: Int = 1,
     /** Shown on the home screen while not null. */
@@ -64,6 +81,15 @@ data class RemoteConfig(
                 flags = dto.flags,
                 experiments = dto.experiments,
                 premium = dto.premium.let { Premium(it.premium, it.until, it.plan, it.inTrial, it.autoRenew, it.gift) },
+                ads = dto.ads.takeIf { it.show && !dto.premium.premium }?.let { a ->
+                    Ads(
+                        rewarded = a.rewarded?.takeIf { it.adUnitId.isNotBlank() }?.let { Ads.Rewarded(it.adUnitId, it.droplets, it.perDay, it.remainingToday) },
+                        banner = a.banner?.takeIf { it.adUnitId.isNotBlank() && it.screens.isNotEmpty() }?.let { Ads.Banner(it.adUnitId, it.screens.toSet()) },
+                        interstitial = a.interstitial?.takeIf { it.adUnitId.isNotBlank() }?.let {
+                            Ads.Interstitial(it.adUnitId, it.everyDrinks.coerceAtLeast(1), it.minMinutesBetween.coerceAtLeast(5), it.perDay.coerceAtLeast(1))
+                        },
+                    )
+                } ?: Ads(),
                 minSupportedVersion = s.minSupportedVersion,
                 maintenanceMessage = s.maintenance.message.trim().takeIf { s.maintenance.enabled && it.isNotEmpty() },
                 goal = GoalFormula(

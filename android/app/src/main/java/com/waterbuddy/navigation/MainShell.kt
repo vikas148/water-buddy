@@ -52,6 +52,12 @@ import com.waterbuddy.config.MaintenanceStrip
 import com.waterbuddy.config.PremiumGiftDialog
 import com.waterbuddy.config.RemoteConfigViewModel
 import com.waterbuddy.country.CountryPrompt
+import androidx.activity.compose.LocalActivity
+import com.waterbuddy.feature.ads.AdBanner
+import com.waterbuddy.feature.ads.AdScreen
+import com.waterbuddy.feature.ads.AdsStarter
+import com.waterbuddy.feature.ads.AdsViewModel
+import com.waterbuddy.feature.ads.RewardedAdCard
 import com.waterbuddy.onboarding.ReminderHealthBanner
 import com.waterbuddy.settings.MoreScreen
 
@@ -90,6 +96,10 @@ fun MainShell(
     PremiumGiftDialog()
     // Accounts from before sign-up asked for it: where do you live? (once)
     CountryPrompt()
+    // Ad consent (where the law asks for it) and the ad SDK, only once this user has ads.
+    AdsStarter()
+    val ads: AdsViewModel = hiltViewModel()
+    val activity = LocalActivity.current
     val friendsOn = config.isOn(Flag.FRIENDS)
     // An invite link opens Friends with the code filled in.
     LaunchedEffect(inviteCode, friendsOn) {
@@ -123,8 +133,9 @@ fun MainShell(
                         onOpenReminders = onOpenReminders,
                         onOpenShop = onOpenShop,
                         onOpenStats = { tab = Tab.STATS },
+                        onDrinkLogged = { activity?.let(ads::onDrinkLogged) },
                     )
-                    Tab.STATS -> StatsScreen(onOpenPremium = onOpenPremium)
+                    Tab.STATS -> StatsScreen(onOpenPremium = onOpenPremium, footer = { AdBanner(AdScreen.STATS) })
                     // Both are switched on from the admin panel (Feature launches).
                     Tab.FRIENDS -> if (friendsOn) {
                         FriendsScreen(inviteCode = inviteCode, onInviteHandled = onInviteHandled)
@@ -136,7 +147,12 @@ fun MainShell(
                         )
                     }
                     Tab.COLLECTION -> if (config.isOn(Flag.COLLECTION)) {
-                        CollectionScreen(onOpenPremium = onOpenPremium, onOpenShop = onOpenShop)
+                        CollectionScreen(
+                            onOpenPremium = onOpenPremium,
+                            onOpenShop = onOpenShop,
+                            freeDroplets = { RewardedAdCard() },
+                            footer = { AdBanner(AdScreen.COLLECTION) },
+                        )
                     } else {
                         ComingSoon(
                             title = "Collection is coming soon",

@@ -58,7 +58,24 @@ interface WaterBuddyApi {
     @POST("v1/campaigns/{id}/opened") suspend fun campaignOpened(@Path("id") id: String)
     @POST("v1/billing/verify") suspend fun verifyPurchase(@Body body: VerifyPurchaseDto): PremiumDto
     @POST("v1/billing/verify-product") suspend fun verifyProduct(@Body body: VerifyPurchaseDto): ProductGrantDto
+
+    /** A rewarded ad was watched to the end: its Droplets (429 once today's are used up). */
+    @POST("v1/ads/reward") suspend fun adReward(): AdRewardDto
 }
+
+/** The ads this user gets, from the admin panel's Ads page; none for Premium. */
+@Serializable
+data class AdsDto(
+    val show: Boolean = false,
+    val rewarded: RewardedAdDto? = null,
+    val banner: BannerAdDto? = null,
+    val interstitial: InterstitialAdDto? = null,
+)
+
+@Serializable data class RewardedAdDto(val adUnitId: String, val droplets: Int = 0, val perDay: Int = 0, val remainingToday: Int = 0)
+@Serializable data class BannerAdDto(val adUnitId: String, val screens: List<String> = emptyList())
+@Serializable data class InterstitialAdDto(val adUnitId: String, val everyDrinks: Int = 4, val minMinutesBetween: Int = 60, val perDay: Int = 3)
+@Serializable data class AdRewardDto(val granted: Int = 0, val droplets: Int = 0, val remainingToday: Int = 0)
 
 @Serializable data class PlaceDto(val on: Boolean)
 
@@ -235,6 +252,7 @@ data class ConfigDto(
     val flags: Map<String, Boolean> = emptyMap(),
     val experiments: Map<String, String> = emptyMap(),
     val premium: PremiumDto = PremiumDto(),
+    val ads: AdsDto = AdsDto(),
     val config: SettingsDto = SettingsDto(),
     val messages: MessagesDto = MessagesDto(),
 )

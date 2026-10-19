@@ -122,7 +122,12 @@ data class Achievement(val days: Int, val title: String)
 val Achievements = listOf(Achievement(7, "Tadpole"), Achievement(30, "Frog"), Achievement(100, "Legend"))
 
 @Composable
-fun StatsScreen(onOpenPremium: () -> Unit, viewModel: StatsViewModel = hiltViewModel()) {
+fun StatsScreen(
+    onOpenPremium: () -> Unit,
+    /** At the very bottom: a banner, when the admin panel puts one here. */
+    footer: @Composable () -> Unit = {},
+    viewModel: StatsViewModel = hiltViewModel(),
+) {
     val history by viewModel.history.collectAsStateWithLifecycle()
     val premium by viewModel.premium.collectAsStateWithLifecycle()
     var range by rememberSaveable { mutableStateOf(Range.WEEK) }
@@ -206,6 +211,7 @@ fun StatsScreen(onOpenPremium: () -> Unit, viewModel: StatsViewModel = hiltViewM
         } else {
             PremiumStatsTeaser(onOpenPremium)
         }
+        footer()
     }
 }
 

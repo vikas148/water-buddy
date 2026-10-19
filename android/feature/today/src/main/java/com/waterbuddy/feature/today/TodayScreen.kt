@@ -69,6 +69,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,10 +121,13 @@ fun TodayScreen(
     onOpenReminders: () -> Unit = {},
     onOpenShop: () -> Unit = {},
     onOpenStats: () -> Unit = {},
+    /** After each glass logged here (the app may show a full-screen ad now and then). */
+    onDrinkLogged: () -> Unit = {},
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
     val status by viewModel.status.collectAsStateWithLifecycle()
     val streak by viewModel.streak.collectAsStateWithLifecycle()
+    val drinkLogged by rememberUpdatedState(onDrinkLogged)
     val nextReminder by viewModel.nextReminder.collectAsStateWithLifecycle()
     val visit by viewModel.visit.collectAsStateWithLifecycle()
     val buddyName = LocalBuddy.current.name
@@ -142,6 +146,7 @@ fun TodayScreen(
                     // The buddy drinks along while the pond fills up.
                     pet.play(Move.DRINK)
                     splash = event.log
+                    drinkLogged()
                     launch {
                         snackbar.currentSnackbarData?.dismiss()
                         val result = snackbar.showSnackbar("+${event.log.amountMl} ml logged. $buddyName says thanks 💙", actionLabel = "Undo", duration = SnackbarDuration.Short)

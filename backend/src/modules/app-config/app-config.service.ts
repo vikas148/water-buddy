@@ -2,6 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { Pool } from 'pg';
 import { PG_POOL } from '../../infra/database/database.module';
+import { ClientAds } from '../ads/ads-settings';
+import { AdsService } from '../ads/ads.service';
 import { BillingService, Entitlement } from '../billing/billing.service';
 import { AppConfigDoc, DEFAULT_CONFIG } from './config-doc';
 import { pickVariant, Variant } from './experiments';
@@ -36,6 +38,8 @@ export interface ClientConfig {
   experiments: Record<string, string>;
   /** Premium status, so it follows the account across phones. */
   premium: Entitlement;
+  /** The ads this user gets (admin panel → Ads); none for Premium. */
+  ads: ClientAds;
   config: AppConfigDoc;
   messages: {
     reminder: Record<string, Line[]>;
@@ -67,6 +71,7 @@ export class AppConfigService {
   constructor(
     @Inject(PG_POOL) private readonly db: Pool,
     private readonly billing: BillingService,
+    private readonly ads: AdsService,
   ) {}
 
   invalidate() {
@@ -103,7 +108,8 @@ export class AppConfigService {
     const s = await this.load();
     const flags = Object.fromEntries(s.flags.map((f) => [f.key, isOn(f, ctx)]));
     const [experiments, premium] = await Promise.all([this.assign(ctx.userId, s.experiments), this.billing.entitlement(ctx.userId)]);
-    const body: ClientConfig = { flags, experiments, premium, config: s.config, messages: this.messagesFor(s.messages, ctx.locale) };
+    const ads = await this.ads.forUser(ctx.userId, ctx.country ?? null, premium.premium);
+    const body: ClientConfig = { flags, experiments, premium, ads, config: s.config, messages: this.messagesFor(s.messages, ctx.locale) };
     const etag = `"${createHash('sha256').update(JSON.stringify(body)).digest('base64url').slice(0, 27)}"`;
     return { body, etag };
   }

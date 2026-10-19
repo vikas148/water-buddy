@@ -39,9 +39,9 @@ export class LegalController {
     return page(
       'Privacy policy',
       `<h1>Privacy policy</h1>
-<p class="muted">Last updated 14 October 2026</p>
+<p class="muted">Last updated 19 October 2026</p>
 <p>Water Buddy helps you drink enough water with the help of Koi and the other pond buddies. We collect as little as we can,
-and we never sell your data or use it for advertising.</p>
+and we never sell your data. In some countries the free app shows ads (see <a href="#ads">Ads</a>); Premium has none.</p>
 
 <h2>What we collect</h2>
 <ul>
@@ -74,13 +74,26 @@ it only to tell you when Water Buddy is ready on your phone and to give you the 
 joining: when you first open the app signed in with the same email, we match it to the waitlist once. We never sell it.
 To be taken off the list, write to ${contact()}.</p>
 
+<h2 id="ads">Ads</h2>
+<p>In the countries where we show ads, and only without Premium, the app shows ads from Google AdMob: a banner on some
+screens, an occasional full-screen ad after logging a drink, and ads you choose to watch for Droplets. To show and measure
+them, Google may collect your phone's advertising ID, its IP address and how you interact with the ads, and, if you agree,
+use them to choose ads for you. We never give Google your water log, your sign-up answers or your email address.</p>
+<ul>
+  <li>In the European Economic Area, the UK and Switzerland we ask for your consent first. Change it any time: open
+    <b>More</b> and tap <b>Ad privacy choices</b>.</li>
+  <li>You can reset or delete your advertising ID in your phone's settings (Privacy → Ads).</li>
+  <li>How Google uses this data: <a href="https://policies.google.com/technologies/partner-sites">policies.google.com/technologies/partner-sites</a>.</li>
+</ul>
+
 <h2>What happens on your phone only</h2>
 <p>Reminders are planned on your phone, and a reminder sound you pick stays on your phone. The peeking buddy (if you
 turn it on) only draws on your screen; it doesn't read or record what other apps show.</p>
 
 <h2>Who we share it with</h2>
-<p>Only the services that run the app for us: Google Firebase and Google Cloud (hosting, sign-in, crash reports,
-analytics). They process data on our behalf and may not use it for their own purposes.</p>
+<p>The services that run the app for us: Google Firebase and Google Cloud (hosting, sign-in, crash reports,
+analytics). They process data on our behalf and may not use it for their own purposes. Where ads are shown, Google
+AdMob, as described under <a href="#ads">Ads</a>.</p>
 
 <h2>How long we keep it</h2>
 <p>For as long as you have an account. When you delete it, your water log, settings and account are deleted from

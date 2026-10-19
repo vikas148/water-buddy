@@ -21,6 +21,7 @@ import { NotificationsModule } from './modules/notifications/push';
 import { HealthModule } from './modules/health/health.controller';
 import { LegalModule } from './modules/legal/legal.controller';
 import { WaitlistModule } from './modules/waitlist/waitlist.module';
+import { AdsModule } from './modules/ads/ads.module';
 
 /** Modular monolith: each module owns its tables so it can become its own service later. */
 @Module({
@@ -47,6 +48,7 @@ import { WaitlistModule } from './modules/waitlist/waitlist.module';
     HealthModule,
     LegalModule,
     WaitlistModule,
+    AdsModule,
   ],
 })
 export class AppModule {}

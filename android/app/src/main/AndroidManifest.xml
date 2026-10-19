@@ -45,6 +45,21 @@
             </intent-filter>
         </service>
 
+        <!-- Ads (feature/ads): the AdMob app ID from the build. Nothing is measured or loaded until
+             the admin panel turns ads on for this user and consent is settled. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${admobAppId}" />
+        <meta-data
+            android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT"
+            android:value="true" />
+        <meta-data
+            android:name="com.google.android.gms.ads.flag.OPTIMIZE_INITIALIZATION"
+            android:value="true" />
+        <meta-data
+            android:name="com.google.android.gms.ads.flag.OPTIMIZE_AD_LOADING"
+            android:value="true" />
+
         <!-- WorkManager is initialised on demand from WaterBuddyApp so workers can use Hilt. -->
         <provider
             android:name="androidx.startup.InitializationProvider"

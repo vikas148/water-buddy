@@ -22,6 +22,8 @@ android {
         // CI sets a growing number for each Play upload; the admin panel's "minimum version" compares against it.
         versionCode = setting("WB_VERSION_CODE")?.toInt() ?: 1
         versionName = setting("WB_VERSION_NAME") ?: "0.1.0"
+        // The AdMob app ID (AdMob → Apps → App settings). Without one, Google's sample ID: test ads only.
+        manifestPlaceholders["admobAppId"] = setting("WB_ADMOB_APP_ID")?.takeIf { it.isNotBlank() } ?: "ca-app-pub-3940256099942544~3347511713"
     }
     signingConfigs {
         // The upload key, from CI secrets (see infra/README.md). Never committed.
@@ -86,6 +88,7 @@ dependencies {
     implementation(project(":feature:overlay"))
     implementation(project(":feature:social"))
     implementation(project(":feature:billing"))
+    implementation(project(":feature:ads"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)

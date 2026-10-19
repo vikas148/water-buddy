@@ -131,7 +131,13 @@ class ShopViewModel @Inject constructor(
 
 /** Premium plus Droplet packs: everything the app sells, in one place. */
 @Composable
-fun ShopScreen(onBack: () -> Unit, onOpenPremium: () -> Unit, viewModel: ShopViewModel = hiltViewModel()) {
+fun ShopScreen(
+    onBack: () -> Unit,
+    onOpenPremium: () -> Unit,
+    /** Above the packs: "watch an ad, get Droplets", when the admin panel turns it on. */
+    freeDroplets: @Composable () -> Unit = {},
+    viewModel: ShopViewModel = hiltViewModel(),
+) {
     val premium by viewModel.premium.collectAsStateWithLifecycle()
     val packsOn by viewModel.packsOn.collectAsStateWithLifecycle()
     val droplets by viewModel.droplets.collectAsStateWithLifecycle()
@@ -172,6 +178,7 @@ fun ShopScreen(onBack: () -> Unit, onOpenPremium: () -> Unit, viewModel: ShopVie
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                freeDroplets()
                 when (val p = packs) {
                     ShopViewModel.Packs.Loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(16.dp))
                     is ShopViewModel.Packs.Unavailable -> FrostedCard(Modifier.fillMaxWidth()) {
@@ -246,7 +253,7 @@ private fun PremiumHero(premium: Premium, onOpenPremium: () -> Unit) {
                 )
             }
         }
-        listOf("Seasonal ponds: blossom, autumn and snow", "Premium-only buddies", "All your history, your year and habit insights in Stats", "No ads, ever").forEach { perk ->
+        listOf("Seasonal ponds: blossom, autumn and snow", "Premium-only buddies", "All your history, your year and habit insights in Stats", "No ads").forEach { perk ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(20.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Check, contentDescription = null, tint = Color(0xFFFF8F6B), modifier = Modifier.size(14.dp))

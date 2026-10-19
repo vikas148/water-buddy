@@ -36,3 +36,4 @@ include(":feature:remind")  // schedule engine, notification builder, actions
 include(":feature:overlay") // foreground service + edge-peek window
 include(":feature:social")  // friends, nudges, shared pond
 include(":feature:billing") // Play Billing wrapper, paywall
+include(":feature:ads")     // AdMob ads and consent, set from the admin panel

@@ -29,6 +29,8 @@ credentials = "1.5.0"
 splashscreen = "1.0.1"
 googleId = "1.1.1"
 junit = "4.13.2"
+playServicesAds = "25.5.0"
+ump = "4.0.0"
 
 [libraries]
 androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "splashscreen" }
@@ -72,6 +74,8 @@ firebase-analytics = { module = "com.google.firebase:firebase-analytics" }
 rive-android = { module = "app.rive:rive-android", version.ref = "rive" }
 play-billing = { module = "com.android.billingclient:billing-ktx", version.ref = "billing" }
 junit = { module = "junit:junit", version.ref = "junit" }
+play-services-ads = { module = "com.google.android.gms:play-services-ads", version.ref = "playServicesAds" }
+ump = { module = "com.google.android.ump:user-messaging-platform", version.ref = "ump" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -75,6 +75,9 @@ import android.content.Intent
 import com.waterbuddy.config.WAITLIST_GIFT
 import com.waterbuddy.config.giftEnds
 import com.waterbuddy.country.CountryPickerSheet
+import com.waterbuddy.feature.ads.AdBanner
+import com.waterbuddy.feature.ads.AdPrivacyChoices
+import com.waterbuddy.feature.ads.AdScreen
 import com.waterbuddy.country.CountryViewModel
 import com.waterbuddy.core.data.config.ConfigRepository
 import com.waterbuddy.core.data.country.Countries
@@ -370,6 +373,8 @@ fun MoreScreen(
         )
 
         DeleteAccountSection(deletion, onDelete = viewModel::deleteAccount, onDismissError = viewModel::dismissDeletionError)
+        AdPrivacyChoices()
+        AdBanner(AdScreen.MORE)
 
         Text(
             "Water Buddy ${BuildConfig.VERSION_NAME}",
