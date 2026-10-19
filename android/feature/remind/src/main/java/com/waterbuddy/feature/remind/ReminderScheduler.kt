@@ -17,6 +17,8 @@ import java.time.LocalDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Keeps exactly one pending reminder alarm. Reminders are computed on the device only:
@@ -65,32 +67,75 @@ class ReminderScheduler @Inject constructor(
 
     suspend fun cancel() {
         alarmManager.cancel(alarmIntent())
+        alarmManager.cancel(stepIntent())
         settings.setNextReminderAt(null)
     }
 
-    /** Exact alarms can be denied on Android 12+; fall back to inexact rather than failing. */
+    /**
+     * An alarm went off. True when the reminder is due now (the caller shows it, then reschedules).
+     * False for a step on the way to it (the next step is set here), or when another alarm already
+     * handled this reminder.
+     */
+    suspend fun claimDue(): Boolean = mutex.withLock {
+        val reminderAt = settings.nextReminderAt.first() ?: return@withLock true
+        val now = clock.millis()
+        if (now < reminderAt - EARLY_MS) {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ReminderPlanner.approachStep(now, reminderAt), stepIntent())
+            return@withLock false
+        }
+        if (settings.handledReminderAt.first() == reminderAt) return@withLock false
+        settings.setHandledReminderAt(reminderAt)
+        true
+    }
+
+    override suspend fun repair() {
+        val reminderAt = settings.nextReminderAt.first() ?: return reschedule()
+        val overdue = reminderAt < clock.millis() - OVERDUE_MS && settings.handledReminderAt.first() != reminderAt
+        // Due long ago and never handled: the alarm was lost. Go off now (it's skipped at night).
+        if (overdue) scheduleAt(LocalDateTime.now(clock).plusSeconds(1))
+    }
+
+    /** Exact alarms can be denied on Android 12+ (and are off by default from Android 14); see [scheduleAt]. */
     val canScheduleExact: Boolean
         get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
 
     private suspend fun scheduleAt(time: LocalDateTime) {
         val triggerAt = time.atZone(clock.zone).toInstant().toEpochMilli()
-        val pi = alarmIntent()
-        if (canScheduleExact) {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
-        } else {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
-        }
+        // Saved first: an alarm going off compares the time with it.
         settings.setNextReminderAt(triggerAt)
+        if (canScheduleExact) {
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, alarmIntent())
+            alarmManager.cancel(stepIntent())
+        } else {
+            // A plain inexact alarm may come up to 3/4 of its wait late: hours, for tomorrow morning's.
+            // A 10-minute window keeps it on time while the phone is in use (and right on unlock), and
+            // steps on the way, which also go off while the phone sleeps, bring it within minutes.
+            alarmManager.setWindow(AlarmManager.RTC_WAKEUP, triggerAt, WINDOW_MS, alarmIntent())
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ReminderPlanner.approachStep(clock.millis(), triggerAt), stepIntent())
+        }
     }
 
-    private fun alarmIntent(): PendingIntent = PendingIntent.getBroadcast(
+    private fun alarmIntent(): PendingIntent = intent(REQUEST_ALARM)
+
+    /** A step on the way to the reminder, when exact alarms aren't allowed. */
+    private fun stepIntent(): PendingIntent = intent(REQUEST_STEP)
+
+    private fun intent(request: Int): PendingIntent = PendingIntent.getBroadcast(
         context,
-        REQUEST_ALARM,
+        request,
         Intent(context, ReminderAlarmReceiver::class.java),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
+    private val mutex = Mutex()
+
     private companion object {
         const val REQUEST_ALARM = 1001
+        const val REQUEST_STEP = 1002
+        /** An alarm this close before the reminder counts as the reminder. */
+        const val EARLY_MS = 60_000L
+        /** The shortest window Android allows (API 31+). */
+        const val WINDOW_MS = 10 * 60_000L
+        const val OVERDUE_MS = 20 * 60_000L
     }
 }

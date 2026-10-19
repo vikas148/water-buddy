@@ -44,6 +44,8 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
     @Inject lateinit var clock: Clock
 
     override fun onReceive(context: Context, intent: Intent) = launchAsync {
+        // Without exact alarms, most alarms are steps on the way to the reminder (see ReminderScheduler).
+        if (!scheduler.claimDue()) return@launchAsync
         val status = todayStatus.now() ?: return@launchAsync
         coroutineScope {
             if (status.window.isAwake(LocalDateTime.now(clock)) && status.percent < 100) {

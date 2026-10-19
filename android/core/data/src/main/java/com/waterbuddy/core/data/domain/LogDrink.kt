@@ -21,6 +21,12 @@ interface ReminderRescheduler {
 
     /** Drop the upcoming reminder and schedule the one after it. */
     suspend fun skipNext()
+
+    /**
+     * Puts back a reminder alarm that went missing (a battery saver cleared it, say), and sets off
+     * one that is long overdue. Run regularly in the background as a safety net.
+     */
+    suspend fun repair()
 }
 
 /** Implemented by the reminder feature: the reminder notification currently showing, if any. */

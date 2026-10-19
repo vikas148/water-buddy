@@ -51,6 +51,13 @@ class SettingsRepository @Inject constructor(
         store.edit { p -> if (epochMs == null) p.remove(NEXT_REMINDER) else p[NEXT_REMINDER] = epochMs }
     }
 
+    /** The reminder time (epoch ms) last handled, so two alarms for the same reminder go off once. */
+    val handledReminderAt: Flow<Long?> = store.data.map { it[HANDLED_REMINDER] }
+
+    suspend fun setHandledReminderAt(epochMs: Long) {
+        store.edit { it[HANDLED_REMINDER] = epochMs }
+    }
+
     suspend fun save(s: UserSettings) {
         store.edit { p ->
             s.weightKg?.let { p[WEIGHT] = it.toString() } ?: p.remove(WEIGHT)
@@ -262,6 +269,7 @@ class SettingsRepository @Inject constructor(
         val REGISTERED_TZ = stringPreferencesKey("registered_tz")
         val APPEARANCE = stringPreferencesKey("appearance")
         val NEXT_REMINDER = longPreferencesKey("next_reminder_at")
+        val HANDLED_REMINDER = longPreferencesKey("handled_reminder_at")
         val DISPLAY_NAME = stringPreferencesKey("display_name")
         val POND_THEME = stringPreferencesKey("pond_theme")
         val SOUND_EFFECTS = booleanPreferencesKey("sound_effects")

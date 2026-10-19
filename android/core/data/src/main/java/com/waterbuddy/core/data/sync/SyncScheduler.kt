@@ -91,6 +91,12 @@ class SyncScheduler @Inject constructor(@ApplicationContext private val context:
             ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<ArtSyncWorker>(Duration.ofHours(12)).setConstraints(online).build(),
         )
+        // Reminders that a battery saver cleared come back without opening the app. No network needed.
+        workManager.enqueueUniquePeriodicWork(
+            REMINDER_CHECK,
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<ReminderCheckWorker>(Duration.ofHours(1)).build(),
+        )
     }
 
     private companion object {
@@ -102,6 +108,7 @@ class SyncScheduler @Inject constructor(@ApplicationContext private val context:
         const val ACCOUNT_PERIODIC = "account-sync-periodic"
         const val CONFIG_PERIODIC = "config-sync-periodic"
         const val ART_PERIODIC = "art-sync-periodic"
+        const val REMINDER_CHECK = "reminder-check"
         val AFTER_LOG_DELAY: Duration = Duration.ofMinutes(2)
         const val MAX_START_JITTER_S = 300L
     }
