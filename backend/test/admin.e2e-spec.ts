@@ -299,6 +299,9 @@ describe('admin v1: flags, messages, config, users, admins (e2e)', () => {
       process.env.SUPPORT_EMAIL = 'help@example.com';
       const deletion = await http().get('/delete-account').expect(200);
       expect(deletion.text).toContain('mailto:help@example.com');
+      // Play asks for a way to delete without the app, for both kinds of account.
+      expect(deletion.text).toContain('write from that Google address');
+      expect(deletion.text).toContain('Support ID');
       delete process.env.SUPPORT_EMAIL;
     });
   });

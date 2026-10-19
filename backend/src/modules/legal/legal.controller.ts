@@ -130,10 +130,16 @@ the order number) are kept as long as tax and payment rules require, separate fr
   <li>Tap <b>Delete my account and data</b>, then <b>Delete</b>.</li>
 </ol>
 <p>This deletes your water log, settings and account from your phone and from our servers straight away.
-Backups are overwritten within 30 days. It can't be undone.</p>
-<p>Your account is anonymous: it isn't linked to your name, email or phone number. If you can't use the app any
-more, email ${contact()} with the <b>Support ID</b> shown at the bottom of the More screen, and we'll delete the
-account for you. Without that ID we can't tell which data is yours, and nobody else can link it to you either.</p>
+Backups are overwritten within 30 days. It can't be undone. Records of purchases (what was bought, when, and the
+order number) are kept as long as tax and payment rules require.</p>
+<h2>Without the app</h2>
+<p>Email ${contact()} and we'll delete the account for you:</p>
+<ul>
+  <li>If you signed in with Google, write from that Google address.</li>
+  <li>If you used the app without an account, include the <b>Support ID</b> shown at the bottom of the More screen.
+  Such an account isn't linked to your name, email or phone number, so without that ID we can't tell which data is
+  yours.</li>
+</ul>
 <p><a href="/privacy">Privacy policy</a></p>`,
     );
   }
