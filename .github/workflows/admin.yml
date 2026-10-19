@@ -49,5 +49,10 @@ jobs:
             --build-arg NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN="${{ vars.FIREBASE_PROJECT_ID }}.firebaseapp.com" \
             --build-arg NEXT_PUBLIC_FIREBASE_PROJECT_ID="${{ vars.FIREBASE_PROJECT_ID }}" .
           docker push "$IMAGE"
-          gcloud run deploy water-buddy-admin --image "$IMAGE" --region "$REGION" --project "$PROJECT" \
+          # The panel's server needs no Google Cloud access (sign-in and data go through the API), so
+          # it runs as an account with no roles, not the default one with Editor on the project.
+          SA="water-buddy-admin@$PROJECT.iam.gserviceaccount.com"
+          if gcloud iam service-accounts describe "$SA" --project "$PROJECT" > /dev/null 2>&1; then RUN_AS="--service-account=$SA"; else
+            RUN_AS=""; echo "::warning::$SA doesn't exist yet, so the admin panel runs as the default account (Editor). See infra/README.md, Security."; fi
+          gcloud run deploy water-buddy-admin --image "$IMAGE" --region "$REGION" --project "$PROJECT" $RUN_AS \
             --allow-unauthenticated --min-instances 0 --max-instances 3 --memory 512Mi

@@ -185,6 +185,38 @@ peeking pet or notifications. Turn on **Test ads** there to try everything with 
 6. Play Console → App content → Ads: "Yes, my app contains ads", and update Data safety as in
    [docs/play-store.md](../docs/play-store.md).
 
+### 12. Security (only you can do these)
+
+The code side is covered (sign-in checked on every request, roles checked on the server, masked personal data,
+limits on guessing friend codes, locked-down headers, the database reachable only through Google's connector). These
+steps are account settings, so they're yours:
+
+1. **The admin panel's own account, with no permissions.** Its server only serves pages, but until this exists it
+   runs as Google's default account, which has Editor on the whole project:
+   ```bash
+   gcloud iam service-accounts create water-buddy-admin --project water-buddy-99490 --display-name "Admin panel"
+   ```
+   Then GitHub → Actions → admin → Run workflow (the deploy switches to it by itself).
+2. **Take Editor away from the default account** once step 1 is deployed (nothing runs as it then):
+   ```bash
+   gcloud projects remove-iam-policy-binding water-buddy-99490 --role roles/editor \
+     --member serviceAccount:615901292208-compute@developer.gserviceaccount.com
+   ```
+3. **2-Step Verification** on every Google account that's an admin (admin panel → Admins), and on your GitHub and
+   Google Play accounts. Admin sign-in is Google sign-in, so an admin's Google password is the panel's password.
+4. **Let GitHub deploy as the two app accounts only**, not as any account in the project:
+   ```bash
+   for sa in water-buddy-api water-buddy-admin; do
+     gcloud iam service-accounts add-iam-policy-binding "$sa@water-buddy-99490.iam.gserviceaccount.com" --project water-buddy-99490 \
+       --member serviceAccount:github-deploy@water-buddy-99490.iam.gserviceaccount.com --role roles/iam.serviceAccountUser
+   done
+   gcloud projects remove-iam-policy-binding water-buddy-99490 --role roles/iam.serviceAccountUser \
+     --member serviceAccount:github-deploy@water-buddy-99490.iam.gserviceaccount.com
+   ```
+5. Later: GitHub signs in to Google Cloud with a key file (`GCP_SA_KEY`) that never expires. Workload Identity
+   Federation replaces it with short-lived sign-ins only this repository can get. Firebase App Check (Play Integrity)
+   would also stop scripts that pretend to be the app.
+
 ## The waitlist page
 
 `web/public` is the sign-up page at https://waterbuddy.web.app (Firebase Hosting, site `waterbuddy`). Sign-ups go to

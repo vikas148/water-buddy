@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
 import { Pool } from 'pg';
+import { MissLimiter } from '../../common/miss-limiter';
 import { PG_POOL } from '../../infra/database/database.module';
 import { ProgressService } from '../logs/progress.service';
 import { PushService } from '../notifications/push';
@@ -9,6 +10,9 @@ import { PushService } from '../notifications/push';
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 6;
 const MAX_FRIENDS = 100;
+
+/** Wrong codes allowed per account before a pause: plenty for typos, far too few for guessing. */
+export const CODE_MISS_LIMITS = { max: 10, windowMs: 15 * 60_000 };
 
 export const NUDGE_LIMITS = {
   /** One nudge per friend per hour. */
@@ -40,6 +44,9 @@ const pair = (a: string, b: string) => (a < b ? [a, b] : [b, a]);
 
 @Injectable()
 export class FriendsService {
+  /** Wrong friend codes per account. */
+  private readonly codeMisses = new MissLimiter(CODE_MISS_LIMITS.max, CODE_MISS_LIMITS.windowMs);
+
   constructor(
     @Inject(PG_POOL) private readonly db: Pool,
     private readonly progress: ProgressService,
@@ -91,12 +98,20 @@ export class FriendsService {
     });
   }
 
-  /** Adding by code makes you friends straight away: sharing the code is the invitation. */
+  /**
+   * Adding by code makes you friends straight away: sharing the code is the invitation. So wrong
+   * codes are limited, or someone could try codes until they land on a stranger.
+   */
   async add(userId: string, rawCode: string) {
+    const wait = this.codeMisses.blockedFor(userId);
+    if (wait) throw new TooSoon('Too many wrong codes. Check the code with your friend and try again in a few minutes.', wait);
     const code = rawCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     const { rows } = await this.db.query("SELECT id FROM users WHERE friend_code = $1 AND status = 'active'", [code]);
     const friend = rows[0]?.id as string | undefined;
-    if (!friend) throw new NotFoundException('No one has that code. Check it and try again.');
+    if (!friend) {
+      this.codeMisses.miss(userId);
+      throw new NotFoundException('No one has that code. Check it and try again.');
+    }
     if (friend === userId) throw new BadRequestException("That's your own code!");
     const [a, b] = pair(userId, friend);
     const existing = await this.db.query('SELECT status FROM friendships WHERE user_a = $1 AND user_b = $2', [a, b]);

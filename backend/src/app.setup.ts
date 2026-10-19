@@ -12,6 +12,17 @@ export function configureApp(app: INestApplication) {
     exposedHeaders: ['ETag'],
   });
   app.enableShutdownHooks();
+  // Don't name the server software, and lock down the few HTML pages (invite, privacy): inline
+  // styles only, no scripts, never inside another site's frame.
+  app.getHttpAdapter().getInstance().disable('x-powered-by');
+  app.use((_req: unknown, res: { setHeader: (k: string, v: string) => void }, next: () => void) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    next();
+  });
   installServerLogs(app);
   return app;
 }

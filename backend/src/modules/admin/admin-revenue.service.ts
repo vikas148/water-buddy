@@ -368,6 +368,8 @@ const units = (micros: number | null) => (micros == null ? '' : (micros / 1e6).t
 const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : '');
 
 function csv(v: unknown) {
-  const s = v == null ? '' : String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  const raw = v == null ? '' : String(v);
+  // A spreadsheet would run a text cell starting with = + - @ as a formula; numbers stay numbers.
+  const s = /^[=+\-@\t\r]/.test(raw) && !/^-?\d+(\.\d+)?$/.test(raw) ? `'${raw}` : raw;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }

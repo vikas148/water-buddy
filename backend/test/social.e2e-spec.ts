@@ -7,6 +7,7 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { PG_POOL } from '../src/infra/database/database.module';
 import { AccountAdmin, TokenVerifier } from '../src/infra/firebase/token-verifier';
+import { CODE_MISS_LIMITS } from '../src/modules/friends/friends.service';
 import { PushMessage, PushSender } from '../src/modules/notifications/push';
 
 class FakeVerifier extends TokenVerifier {
@@ -141,6 +142,21 @@ describe('v1.1 social: Droplets, friends, nudges, buddies (e2e)', () => {
       expect((await http().get('/v1/friends').set(as('ana')).expect(200)).body).toEqual([]);
       const anaCode = await codeOf('ana');
       await http().post('/v1/friends').set(as('bo')).send({ code: anaCode }).expect(403);
+    });
+
+    it('pauses someone who keeps trying wrong codes, even before a right one', async () => {
+      await user('ana');
+      await user('bo');
+      const code = await codeOf('bo');
+      for (let i = 0; i < CODE_MISS_LIMITS.max; i++) {
+        await http().post('/v1/friends').set(as('ana')).send({ code: `ZZZZ${String(i).padStart(2, '2')}` }).expect(404);
+      }
+      const paused = await http().post('/v1/friends').set(as('ana')).send({ code }).expect(429);
+      expect(paused.body.message).toContain('Too many wrong codes');
+      expect(paused.body.retryAfterSeconds).toBeGreaterThan(0);
+      // Only that account: someone else can still add with the right code.
+      await user('cy');
+      await http().post('/v1/friends').set(as('cy')).send({ code }).expect(201);
     });
 
     it('rejects rude names', async () => {
@@ -297,6 +313,27 @@ describe('v1.1 social: Droplets, friends, nudges, buddies (e2e)', () => {
     await db.query("UPDATE users SET name = 'Ana <script>' WHERE id = $1", [ana]);
     expect((await http().get(`/f/${code}`).expect(200)).text).toContain('Ana &lt;script&gt; invited you');
     expect((await http().get('/f/NOPE12').expect(200)).text).toContain('no longer valid');
+  });
+
+  it('stops telling a code guesser which invite codes are real, and locks the page down', async () => {
+    await user('ana', 'Ana');
+    const code = await codeOf('ana');
+    const guesser = { 'X-Forwarded-For': '203.0.113.7' };
+    for (let i = 0; i < 20; i++) await http().get(`/f/NOPE${String(i).padStart(2, '2')}`).set(guesser).expect(200);
+    // Now a real code and a made-up one look the same, and neither shows the name.
+    const real = (await http().get(`/f/${code}`).set(guesser).expect(200)).text;
+    const fake = (await http().get('/f/NOPE99').set(guesser).expect(200)).text;
+    expect(real).not.toContain('Ana');
+    expect(real.split(code).join('CODE')).toBe(fake.split('NOPE99').join('CODE'));
+    // Earlier X-Forwarded-For entries come from the visitor, so changing them doesn't help.
+    expect((await http().get(`/f/${code}`).set({ 'X-Forwarded-For': '198.51.100.1, 203.0.113.7' }).expect(200)).text).not.toContain('Ana');
+    // Everyone else still sees whose invite it is.
+    const page = await http().get(`/f/${code}`).set({ 'X-Forwarded-For': '203.0.113.8' }).expect(200);
+    expect(page.text).toContain('Ana invited you');
+    expect(page.headers['content-security-policy']).toContain("default-src 'none'");
+    expect(page.headers['x-frame-options']).toBe('DENY');
+    expect(page.headers['x-content-type-options']).toBe('nosniff');
+    expect(page.headers['x-powered-by']).toBeUndefined();
   });
 
   it('deleting an account removes its friendships and reports', async () => {

@@ -38,9 +38,10 @@ g artifacts repositories describe water-buddy --location "$REGION" >/dev/null 2>
   || g artifacts repositories create water-buddy --repository-format=docker --location "$REGION"
 
 say "Service accounts"
-for sa in water-buddy-api github-deploy; do
+for sa in water-buddy-api water-buddy-admin github-deploy; do
   g iam service-accounts describe "$sa@$PROJECT.iam.gserviceaccount.com" >/dev/null 2>&1 || g iam service-accounts create "$sa"
 done
+# The admin panel (water-buddy-admin) gets no roles: its server only serves pages.
 # The API: delete accounts and sign people out, send pushes, read its secrets, reach the database.
 for role in firebaseauth.admin firebasecloudmessaging.admin secretmanager.secretAccessor cloudsql.client; do
   g projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$API_SA" --role "roles/$role" --condition=None >/dev/null
@@ -129,7 +130,7 @@ docker build -t "$REPO/admin:$TAG" \
   --build-arg NEXT_PUBLIC_FIREBASE_PROJECT_ID="$PROJECT" "$ROOT/admin"
 docker push "$REPO/admin:$TAG"
 g run deploy water-buddy-admin --image "$REPO/admin:$TAG" --region "$REGION" \
-  --allow-unauthenticated --min-instances 0 --max-instances 3 --memory 512Mi
+  --service-account "water-buddy-admin@$PROJECT.iam.gserviceaccount.com" --allow-unauthenticated --min-instances 0 --max-instances 3 --memory 512Mi
 ADMIN_URL=$(g run services describe water-buddy-admin --region "$REGION" --format 'value(status.url)')
 # Cloud Run serves each service at two addresses; the panel may be opened at either.
 NUMBER=$(g projects describe "$PROJECT" --format 'value(projectNumber)')
