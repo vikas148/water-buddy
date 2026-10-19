@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- Google Play's feature graphic (1024 x 500), in the style of og-card.html. To redo it:
+     chrome --headless=new --hide-scrollbars --window-size=1024,500 --virtual-time-budget=5000 --screenshot=../screenshots/play/feature-graphic.png feature-graphic.html
+     Play may put a play button in the middle and crops nothing, but keeps text away from the edges. -->
+<html>
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@800;900&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; width: 1024px; height: 500px; overflow: hidden; }
+  body { font-family: Nunito, sans-serif; color: #1D2B4F; background: linear-gradient(#8FD0FF, #E3F4FF 72%); position: relative; }
+  .text { position: absolute; left: 72px; top: 84px; width: 560px; }
+  .brand { font-size: 30px; font-weight: 900; color: #1E5FD0; margin-bottom: 12px; }
+  h1 { font-size: 62px; line-height: 1.04; margin: 0 0 18px; font-weight: 900; letter-spacing: -1px; }
+  p { font-size: 26px; margin: 0; font-weight: 800; color: #3D4D72; }
+  .koi { position: absolute; right: 110px; top: 50px; width: 320px; }
+  .olli { position: absolute; right: 40px; top: 262px; width: 124px; transform: rotate(6deg); }
+  .pond { position: absolute; left: 0; right: 0; bottom: 0; height: 96px; }
+  .heart { position: absolute; font-size: 44px; }
+</style>
+</head>
+<body>
+  <div class="text">
+    <div class="brand">Water Buddy</div>
+    <h1>Meet Koi, your tiny hydration buddy</h1>
+    <p>A pond that fills with every glass 💧</p>
+  </div>
+  <span class="heart" style="right: 400px; top: 96px">💙</span>
+  <span class="heart" style="right: 70px; top: 48px">💧</span>
+  <img class="koi" src="public/koi.svg" alt="">
+  <img class="olli" src="public/olli.svg" alt="">
+  <svg class="pond" viewBox="0 0 1024 96" preserveAspectRatio="none">
+    <path fill="#7CC8F0" d="M0 32 q64 -21 128 0 t128 0 t128 0 t128 0 t128 0 t128 0 t128 0 t128 0 V96 H0 Z"/>
+    <path fill="#4FB3E8" d="M0 53 q64 -21 128 0 t128 0 t128 0 t128 0 t128 0 t128 0 t128 0 t128 0 V96 H0 Z"/>
+  </svg>
+</body>
+</html>
